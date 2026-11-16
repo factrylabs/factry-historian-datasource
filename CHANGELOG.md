@@ -3,6 +3,12 @@
 > ⚠️ **Minimum supported Factry Historian version: v7.3.0.**
 > Versions of this plugin from v4.0.0 onwards no longer ship compatibility code for Historian instances older than v7.3.0. Earlier Historian versions are not supported, so upgrade your Historian before updating this plugin.
 
+## v4.2.0
+
+### Features
+
+- **Event queries can include events that are only partly inside the time range.** A new Match mode on the Events tab picks which events a query returns: Contained (start and stop in the range), Starts in range, Ends in range, or Overlapping (active at any time in the range, running events included). New event queries and annotations default to Overlapping, so an event that started before the dashboard range still shows up. Existing panels, and panels created against an older Historian, keep Contained and return the same events as before, also after the Historian is upgraded. Requires Historian v8.4.0 or newer, and the option is hidden on older Historians.
+
 ## v4.1.0
 
 ### Features
