@@ -75,6 +75,9 @@ const renderComponent = (assets: string[], datasource: DataSource = createMockDa
   return render(<EventFilter query={query} datasource={datasource} onChangeQuery={jest.fn()} />)
 }
 
+const versionedDatasource = (version: string) =>
+  createMockDatasource({ historianInfo: { Version: version }, resolveAssets: jest.fn().mockResolvedValue([]) })
+
 describe('EventFilter', () => {
   it('displays a regex asset instead of clearing it', async () => {
     renderComponent(['/pump.*/'])
@@ -189,6 +192,111 @@ describe('EventFilter', () => {
     // 'Batch number' exists on the parent only, so it is not an own key.
     expect(keys).not.toContain('parent:Phase step')
     expect(keys).not.toContain('Batch number')
+  })
+
+  it('offers the event name as a filter key from historian v8.3.0', async () => {
+    mockTagsSectionGetTagKeyOptions = undefined
+    renderComponent([], versionedDatasource('v8.3.0'))
+    await waitFor(() => {
+      expect(mockTagsSectionGetTagKeyOptions).toBeDefined()
+    })
+
+    const keys = await mockTagsSectionGetTagKeyOptions!()
+
+    expect(keys).toContain('event_name')
+    expect(keys).toContain('parent:event_name')
+  })
+
+  it('does not offer the event name as a filter key before historian v8.3.0', async () => {
+    mockTagsSectionGetTagKeyOptions = undefined
+    renderComponent([], versionedDatasource('v8.2.0'))
+    await waitFor(() => {
+      expect(mockTagsSectionGetTagKeyOptions).toBeDefined()
+    })
+
+    const keys = await mockTagsSectionGetTagKeyOptions!()
+
+    expect(keys).not.toContain('event_name')
+    expect(keys).not.toContain('parent:event_name')
+  })
+
+  it('filters on the event name as a string', async () => {
+    const onChangeQuery = jest.fn()
+    const datasource = versionedDatasource('v8.3.0')
+    const query = {
+      Assets: [],
+      EventTypes: [],
+      Properties: [],
+      Statuses: [],
+      PropertyFilter: [],
+    } as unknown as EventQuery
+
+    render(<EventFilter query={query} datasource={datasource} onChangeQuery={onChangeQuery} />)
+    await waitFor(() => {
+      expect(mockTagsSectionOnChange).toBeDefined()
+    })
+
+    act(() => {
+      mockTagsSectionOnChange!([{ key: 'parent:event_name', value: 'B-001', operator: '=', condition: '' }])
+    })
+
+    expect(onChangeQuery).toHaveBeenCalledWith(
+      expect.objectContaining({
+        PropertyFilter: [
+          expect.objectContaining({
+            Property: 'parent:event_name',
+            Datatype: PropertyDatatype.String,
+            Parent: true,
+            Value: 'B-001',
+          }),
+        ],
+      })
+    )
+  })
+
+  // Before v8.3.0 event_name is an ordinary property, so its own datatype wins.
+  it.each([
+    ['v8.2.0', PropertyDatatype.Number],
+    ['v8.3.0', PropertyDatatype.String],
+  ])('resolves the datatype of an event_name filter on historian %s', async (version, datatype) => {
+    const onChangeQuery = jest.fn()
+    const datasource = createMockDatasource({
+      historianInfo: { Version: version },
+      resolveAssets: jest.fn().mockResolvedValue([]),
+      getEventTypes: jest.fn().mockResolvedValue([{ Name: 'Batch', UUID: 'batch-uuid', Description: '' }]),
+      getEventTypeProperties: jest.fn().mockResolvedValue([
+        {
+          Name: 'event_name',
+          UUID: 'prop-1',
+          EventTypeUUID: 'batch-uuid',
+          Datatype: PropertyDatatype.Number,
+          Type: PropertyType.Simple,
+        },
+      ]),
+    })
+    const query = {
+      Assets: [],
+      EventTypes: ['batch-uuid'],
+      Properties: [],
+      Statuses: [],
+      PropertyFilter: [],
+    } as unknown as EventQuery
+
+    mockTagsSectionOnChange = undefined
+    render(<EventFilter query={query} datasource={datasource} onChangeQuery={onChangeQuery} />)
+    await waitFor(() => {
+      expect(mockTagsSectionOnChange).toBeDefined()
+    })
+
+    act(() => {
+      mockTagsSectionOnChange!([{ key: 'event_name', value: '5', operator: '=', condition: '' }])
+    })
+
+    expect(onChangeQuery).toHaveBeenCalledWith(
+      expect.objectContaining({
+        PropertyFilter: [expect.objectContaining({ Property: 'event_name', Datatype: datatype })],
+      })
+    )
   })
 
   it('still renders the editor when resolving the saved assets fails', async () => {
