@@ -176,6 +176,7 @@ var eventConfigurations = []schemas.EventConfiguration{
 // inside the dashboard's window regardless of when the test runs.
 type eventFixture struct {
 	uuid          uuid.UUID
+	name          *string  // nil = unnamed
 	startFraction float64  // position of StartTime inside [start, end]
 	stopFraction  *float64 // nil = still open
 	status        schemas.EventStatus
@@ -185,6 +186,7 @@ type eventFixture struct {
 var eventFixtures = []eventFixture{
 	{
 		uuid:          uuid.MustParse("12121212-1212-1212-1212-121212121212"),
+		name:          new("B-041"),
 		startFraction: 0.10,
 		stopFraction:  new(0.35),
 		status:        schemas.EventStatusProcessed,
@@ -192,6 +194,7 @@ var eventFixtures = []eventFixture{
 	},
 	{
 		uuid:          uuid.MustParse("13131313-1313-1313-1313-131313131313"),
+		name:          new("B-042"),
 		startFraction: 0.40,
 		stopFraction:  new(0.70),
 		status:        schemas.EventStatusProcessed,
@@ -219,6 +222,7 @@ func eventsInRange(start, end time.Time) []schemas.Event {
 			EventConfigurationUUID: eventConfigurationUUID,
 			Source:                 schemas.EventSourceAutomatic,
 			Status:                 fixture.status,
+			Name:                   fixture.name,
 			StartTime:              start.Add(time.Duration(fixture.startFraction * float64(span))),
 			Properties: &schemas.EventProperties{
 				EventUUID:  fixture.uuid,

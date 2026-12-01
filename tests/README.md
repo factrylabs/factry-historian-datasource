@@ -20,7 +20,7 @@ The mock serves a small deterministic plant:
 - Measurements `e2e.motor.speed` and `e2e.motor.temperature`, with tags `location` and `unit`
 - Asset tree `Site \\ Line 1 \\ Motor`, Motor has properties `Speed` and `Temperature`
 - Event type `Batch` (simple properties `code`, `good`, `yield`) configured on Motor
-- Three batch events (`batch-41`..`batch-43`, the last one still open), generated relative to the queried time range so they always fall inside the dashboard window
+- Three batch events (`batch-41`..`batch-43`, the last one still open, named `B-041`, `B-042` and unnamed), generated relative to the queried time range so they always fall inside the dashboard window
 - Lookup table `Line settings` with 250 rows (columns `line`, `setpoint`, `active`), filtered and paged like the Historian does, with `X-Total-Count`
 
 The mock reports Historian v8.3.0. To run the suite against the paths the plugin takes for an
