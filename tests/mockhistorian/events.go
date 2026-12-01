@@ -150,8 +150,14 @@ func matchesPropertyFilters(q map[string][]string, event *schemas.Event) bool {
 			filterValues = indexed
 		}
 
+		// event_name is the historian's pseudo-property for the event name
 		var actual any
-		if event.Properties != nil {
+		switch {
+		case property[0] == "event_name":
+			if event.Name != nil {
+				actual = *event.Name
+			}
+		case event.Properties != nil:
 			actual = event.Properties.Properties[property[0]]
 		}
 
