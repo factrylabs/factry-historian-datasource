@@ -6,6 +6,7 @@ import {
   getAggregations,
   getAggregationsForDatatypes,
   isLazyLoadingEnabled,
+  isEventNameFilterEnabled,
   isLookupTablesEnabled,
   isMatchModeEnabled,
   matchedAssets,
@@ -637,6 +638,26 @@ describe('isLookupTablesEnabled', () => {
 
   it('is enabled for non-semver debug builds', () => {
     expect(isLookupTablesEnabled('debug')).toBe(true)
+  })
+})
+
+describe('isEventNameFilterEnabled', () => {
+  it('is disabled for unknown version (info not loaded)', () => {
+    expect(isEventNameFilterEnabled('')).toBe(false)
+    expect(isEventNameFilterEnabled(undefined)).toBe(false)
+  })
+
+  it('is disabled before v8.3.0', () => {
+    expect(isEventNameFilterEnabled('v8.2.9')).toBe(false)
+  })
+
+  it('is enabled from v8.3.0', () => {
+    expect(isEventNameFilterEnabled('v8.3.0')).toBe(true)
+    expect(isEventNameFilterEnabled('v9.0.0')).toBe(true)
+  })
+
+  it('is enabled for non-semver debug builds', () => {
+    expect(isEventNameFilterEnabled('debug')).toBe(true)
   })
 })
 

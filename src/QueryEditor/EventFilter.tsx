@@ -23,6 +23,7 @@ import {
   eventTypeUUIDsForProperties,
   fetchLazyChildOptions,
   getChildAssets,
+  isEventNameFilterEnabled,
   isLazyLoadingEnabled,
   matchedAssets,
   NIL_UUID,
@@ -38,6 +39,9 @@ import {
 import { isRegex, isUUID } from 'util/util'
 import { notifyError } from 'util/notify'
 
+// Filter key of the historian's event_name pseudo-property, the name of the event
+const EVENT_NAME_FILTER_KEY = 'event_name'
+
 export interface Props {
   query: EventQuery
   datasource: DataSource
@@ -48,6 +52,7 @@ export interface Props {
 
 export const EventFilter = (props: Props): JSX.Element => {
   const lazyEnabled = isLazyLoadingEnabled(props.datasource.historianInfo?.Version ?? '')
+  const eventNameFilterEnabled = isEventNameFilterEnabled(props.datasource.historianInfo?.Version)
 
   const [loading, setLoading] = useState(true)
   // Full asset list, only populated in the eager (pre-v8.2.0) fallback.
@@ -306,7 +311,7 @@ export const EventFilter = (props: Props): JSX.Element => {
   }
 
   const getDatatype = (property: string, isParent: boolean): PropertyDatatype => {
-    if (property === 'duration') {
+    if (property === 'duration' || (property === EVENT_NAME_FILTER_KEY && eventNameFilterEnabled)) {
       return PropertyDatatype.String
     }
 
@@ -321,10 +326,13 @@ export const EventFilter = (props: Props): JSX.Element => {
   }
 
   const getTagsKeyOptions = (eventTypes: string[]): string[] => {
+    const eventName = eventNameFilterEnabled ? [EVENT_NAME_FILTER_KEY] : []
     return [
       'duration',
+      ...eventName,
       ...availableSimpleProperties(eventTypes),
       'parent:duration',
+      ...eventName.map((k) => `parent:${k}`),
       ...availableSimpleProperties(eventTypes, true).map((k) => `parent:${k}`),
     ]
   }

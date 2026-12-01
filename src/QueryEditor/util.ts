@@ -43,6 +43,17 @@ export function isLookupTablesEnabled(version: string | undefined): boolean {
   return isFeatureEnabled(version, LOOKUP_TABLES_MIN_VERSION)
 }
 
+// Event names, and the event_name pseudo-property to filter on them, were added in
+// historian v8.3.0. On older historians event_name filters a property of that name.
+export const EVENT_NAMES_MIN_VERSION = '8.3.0'
+
+export function isEventNameFilterEnabled(version: string | undefined): boolean {
+  if (!version) {
+    return false
+  }
+  return isFeatureEnabled(version, EVENT_NAMES_MIN_VERSION)
+}
+
 // The MatchMode of POST /events/query was added in historian v8.4.0.
 export const MATCH_MODE_MIN_VERSION = '8.4.0'
 
