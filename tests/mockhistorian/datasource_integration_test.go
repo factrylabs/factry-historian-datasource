@@ -155,6 +155,31 @@ func TestDataSourceEventQuery(t *testing.T) {
 	assert.Contains(t, codes, "batch-42")
 }
 
+func TestDataSourceEventQueryReturnsEventNames(t *testing.T) {
+	t.Parallel()
+
+	response := runQuery(t, newTestDataSource(t), "EventQuery", `{
+		"Type": "simple",
+		"Assets": ["66666666-6666-6666-6666-666666666666"],
+		"EventTypes": ["99999999-9999-9999-9999-999999999999"],
+		"Statuses": [], "Properties": [], "PropertyFilter": [],
+		"Limit": 1000,
+		"Ascending": true
+	}`)
+	require.NoError(t, response.Error)
+	require.Len(t, response.Frames, 1)
+
+	nameField, idx := response.Frames[0].FieldByName(datasource.EventNameColumnName)
+	require.NotEqual(t, -1, idx, "expected an EventName column")
+	names := make([]*string, 0, nameField.Len())
+	for i := range nameField.Len() {
+		name, ok := nameField.At(i).(*string)
+		require.True(t, ok)
+		names = append(names, name)
+	}
+	assert.Equal(t, []*string{new("B-041"), new("B-042"), nil}, names)
+}
+
 func TestDataSourceRawQuery(t *testing.T) {
 	t.Parallel()
 

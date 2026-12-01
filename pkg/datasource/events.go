@@ -27,6 +27,7 @@ const (
 	EventUUIDColumnName       = "EventUUID"
 	ParentEventUUIDColumnName = "ParentEventUUID"
 	EventTypeUUIDColumnName   = "EventTypeUUID"
+	EventNameColumnName       = "EventName"
 
 	parentEventPrefix = "Parent_"
 
@@ -44,6 +45,7 @@ var builtInEventColumnNames = map[string]struct{}{
 	AssetColumnName:           {},
 	AssetPathColumnName:       {},
 	EventTypeColumnName:       {},
+	EventNameColumnName:       {},
 	StartTimeColumnName:       {},
 	StopTimeColumnName:        {},
 	DurationColumnName:        {},
@@ -126,6 +128,7 @@ func EventQueryResultToTrendDataFrame(includeParentInfo bool, assets []schemas.A
 	assetPropertyColumns := []eventFrameColumn{}
 
 	for i := range events {
+		eventNameLabel := eventName(events[i].Name)
 		eventLabels := data.Labels{}
 		for j := range simpleEventTypeProperties {
 			name := simpleEventTypeProperties[j].Name
@@ -134,13 +137,14 @@ func EventQueryResultToTrendDataFrame(includeParentInfo bool, assets []schemas.A
 			}
 
 			if value, ok := events[i].Properties.Properties[name]; ok {
-				eventLabels[name] = fmt.Sprintf("%v", value)
+				eventLabels[propertyLabelName("", name)] = fmt.Sprintf("%v", value)
 			}
 		}
 
 		eventLabels[AssetPathColumnName] = getAssetPath(uuidToAssetMap, events[i].AssetUUID)
 		eventLabels[AssetColumnName] = uuidToAssetMap[events[i].AssetUUID].Name
 		eventLabels[EventTypeColumnName] = eventTypes[events[i].EventTypeUUID].Name
+		eventLabels[EventNameColumnName] = eventNameLabel
 		eventLabels[StartTimeColumnName] = events[i].StartTime.Format(time.RFC3339)
 		eventLabels[StopTimeColumnName] = ""
 		eventLabels[EventUUIDColumnName] = events[i].UUID.String()
@@ -197,6 +201,7 @@ func EventQueryResultToTrendDataFrame(includeParentInfo bool, assets []schemas.A
 				labels[parentPrefix+AssetPathColumnName] = getAssetPath(uuidToAssetMap, parentEvent.AssetUUID)
 				labels[parentPrefix+EventTypeUUIDColumnName] = parentEvent.EventTypeUUID.String()
 				labels[parentPrefix+EventTypeColumnName] = parentType.Name
+				labels[parentPrefix+EventNameColumnName] = eventName(parentEvent.Name)
 
 				// Add parent event properties
 				for _, parentProperty := range eventTypePropertiesForEventType[parentEvent.EventTypeUUID] {
@@ -204,16 +209,16 @@ func EventQueryResultToTrendDataFrame(includeParentInfo bool, assets []schemas.A
 						continue
 					}
 
-					name := parentPrefix + parentProperty.Name
+					labelName := propertyLabelName(parentPrefix, parentProperty.Name)
 					if parentEvent.Properties == nil || parentEvent.Properties.Properties == nil {
-						labels[name] = ""
+						labels[labelName] = ""
 						continue
 					}
 
 					if value, ok := parentEvent.Properties.Properties[parentProperty.Name]; ok {
-						labels[name] = fmt.Sprintf("%v", value)
+						labels[labelName] = fmt.Sprintf("%v", value)
 					} else {
-						labels[name] = ""
+						labels[labelName] = ""
 					}
 				}
 			}
@@ -386,6 +391,7 @@ func buildSimpleFieldsForEvent(prefix string, eventTypeProperties []schemas.Even
 		data.NewField(prefix+AssetColumnName, nil, []*string{}),
 		data.NewField(prefix+AssetPathColumnName, nil, []*string{}),
 		data.NewField(prefix+EventTypeColumnName, nil, []*string{}),
+		data.NewField(prefix+EventNameColumnName, nil, []*string{}),
 		data.NewField(prefix+StartTimeColumnName, nil, []*time.Time{}),
 		data.NewField(prefix+StopTimeColumnName, nil, []*time.Time{}),
 		data.NewField(prefix+DurationColumnName, nil, []*float64{}).SetConfig(&data.FieldConfig{
@@ -424,6 +430,24 @@ func buildSimpleFieldsForEvent(prefix string, eventTypeProperties []schemas.Even
 	return fields
 }
 
+// propertyLabelName returns the label name of a simple event property in a
+// trend frame. A property named EventName gets the column suffix, so it does not
+// overwrite the event name label.
+func propertyLabelName(prefix string, propertyName string) string {
+	if propertyName == EventNameColumnName {
+		return prefix + propertyName + propertyColumnSuffix
+	}
+	return prefix + propertyName
+}
+
+// eventName returns the name of an event, or "" for an unnamed event
+func eventName(name *string) string {
+	if name == nil {
+		return ""
+	}
+	return *name
+}
+
 func fillFields(prefix string, fieldByColumn map[string]*data.Field, event *schemas.Event, uuidToAssetMap map[uuid.UUID]schemas.Asset, eventType schemas.EventType, eventTypeProperties []schemas.EventTypeProperty) {
 	parentUUID := ""
 	if event.ParentUUID != nil {
@@ -436,6 +460,7 @@ func fillFields(prefix string, fieldByColumn map[string]*data.Field, event *sche
 	addValueToField(fieldByColumn[prefix+AssetColumnName], uuidToAssetMap[event.AssetUUID].Name)
 	addValueToField(fieldByColumn[prefix+AssetPathColumnName], getAssetPath(uuidToAssetMap, event.AssetUUID))
 	addValueToField(fieldByColumn[prefix+EventTypeColumnName], eventType.Name)
+	addValueToField(fieldByColumn[prefix+EventNameColumnName], event.Name)
 	addValueToField(fieldByColumn[prefix+StartTimeColumnName], &event.StartTime)
 	addValueToField(fieldByColumn[prefix+StopTimeColumnName], event.StopTime)
 
