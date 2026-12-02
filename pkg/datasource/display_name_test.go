@@ -222,14 +222,40 @@ func TestSetAssetFrameNames_TemplateReplacesAggregation(t *testing.T) {
 	assert.Equal(t, "Speed max", displayNameOf(t, frames[0]))
 }
 
-func TestSetFieldLabels_LeavesOutQueryNameAndAggregation(t *testing.T) {
+func TestSetFieldLabels_AddsQueryNameAndAggregation(t *testing.T) {
 	t.Parallel()
 
 	frame := makeMeasurementFrame(t, map[string]interface{}{"status": "Good"})
 	options := schemas.MeasurementQueryOptions{QueryName: "Hourly", Aggregation: &schemas.Aggregation{Name: schemas.Mean}}
 
-	setMeasurementFrameNames(data.Frames{frame}, options, "")
-	setFieldLabels(data.Frames{frame})
+	setFieldLabels(data.Frames{frame}, options)
+
+	field, _ := frame.FieldByName(valueFieldName)
+	require.NotNil(t, field)
+	assert.Equal(t, "Hourly", field.Labels["QueryName"])
+	assert.Equal(t, "mean", field.Labels["Aggregation"])
+}
+
+func TestSetFieldLabels_KeepsTagsNamedQueryNameAndAggregation(t *testing.T) {
+	t.Parallel()
+
+	frame := makeMeasurementFrame(t, map[string]interface{}{"QueryName": "tag query", "Aggregation": "tag aggregation"})
+	options := schemas.MeasurementQueryOptions{QueryName: "Hourly", Aggregation: &schemas.Aggregation{Name: schemas.Mean}}
+
+	setFieldLabels(data.Frames{frame}, options)
+
+	field, _ := frame.FieldByName(valueFieldName)
+	require.NotNil(t, field)
+	assert.Equal(t, "tag query", field.Labels["QueryName"])
+	assert.Equal(t, "tag aggregation", field.Labels["Aggregation"])
+}
+
+func TestSetFieldLabels_LeavesOutUnsetQueryNameAndAggregation(t *testing.T) {
+	t.Parallel()
+
+	frame := makeMeasurementFrame(t, map[string]interface{}{"status": "Good"})
+
+	setFieldLabels(data.Frames{frame}, schemas.MeasurementQueryOptions{})
 
 	field, _ := frame.FieldByName(valueFieldName)
 	require.NotNil(t, field)
@@ -247,7 +273,7 @@ func TestSetMeasurementFrameNames_TemplateReplacesFieldName(t *testing.T) {
 	assert.Equal(t, valueFieldName, displayNameOf(t, frame))
 }
 
-func TestSetMeasurementFrameNames_TemplateReplacesAllLabelsWithoutQueryNameAndAggregation(t *testing.T) {
+func TestSetMeasurementFrameNames_TemplateReplacesAllLabels(t *testing.T) {
 	t.Parallel()
 
 	frame := makeMeasurementFrame(t, map[string]interface{}{"status": "Good"})
@@ -255,5 +281,16 @@ func TestSetMeasurementFrameNames_TemplateReplacesAllLabelsWithoutQueryNameAndAg
 
 	setMeasurementFrameNames(data.Frames{frame}, options, `${__field.labels}`)
 
-	assert.Equal(t, `DatabaseName="factory", Description="Oven temperature", MeasurementName="temperature", MeasurementUUID="uuid-123", status="Good"`, displayNameOf(t, frame))
+	assert.Equal(t, `Aggregation="mean", DatabaseName="factory", Description="Oven temperature", MeasurementName="temperature", MeasurementUUID="uuid-123", QueryName="Hourly", status="Good"`, displayNameOf(t, frame))
+}
+
+func TestSetMeasurementFrameNames_TemplateReplacesQueryNameWithoutMetadata(t *testing.T) {
+	t.Parallel()
+
+	frame := makeMeasurementFrame(t, nil)
+	frame.Meta.Custom = nil
+
+	setMeasurementFrameNames(data.Frames{frame}, schemas.MeasurementQueryOptions{QueryName: "Hourly"}, `${__field.labels.QueryName}`)
+
+	assert.Equal(t, "Hourly", displayNameOf(t, frame))
 }

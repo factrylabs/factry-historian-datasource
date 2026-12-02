@@ -467,3 +467,20 @@ func TestMergeFramesFieldCountMismatchNotMarkedForTrimming(t *testing.T) {
 	require.NotNil(t, frame)
 	assert.Equal(t, 2, frame.Rows(), "a field-count-mismatch frame must keep its first real sample")
 }
+
+func TestApplyFrameFormat_TableKeepsQueryNameAndAggregationLabelsAsColumns(t *testing.T) {
+	t.Parallel()
+	value := data.NewField("value", nil, []float64{42})
+	frame := makeFrame(t, value, "temperature")
+	setFieldLabels(data.Frames{frame}, schemas.MeasurementQueryOptions{QueryName: "Hourly", Aggregation: &schemas.Aggregation{Name: schemas.Mean}})
+
+	out := applyFrameFormat(data.Frames{frame}, schemas.FrameFormatTable)
+
+	require.Len(t, out, 1)
+	for key, want := range map[string]string{"QueryName": "Hourly", "Aggregation": "mean"} {
+		field, _ := out[0].FieldByName(key)
+		require.NotNil(t, field, key)
+		got, _ := field.ConcreteAt(0)
+		assert.Equal(t, want, got, key)
+	}
+}

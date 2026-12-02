@@ -266,7 +266,7 @@ func (ds *HistorianDataSource) handleAssetMeasurementQuery(ctx context.Context, 
 
 	frames = setAssetFrameNames(frames, assets, measurementIndexToPropertyMap, measurementQuery.Options, ds.displayNameAssets)
 	if measurementQuery.Options.MetadataAsLabels {
-		setFieldLabels(frames)
+		setFieldLabels(frames, measurementQuery.Options)
 	}
 	return applyFrameFormat(sortByStatus(frames), measurementQuery.Options.FrameFormat), nil
 }
@@ -341,7 +341,7 @@ func (ds *HistorianDataSource) handleMeasurementQuery(ctx context.Context, measu
 
 	setMeasurementFrameNames(frames, measurementQuery.Options, ds.displayNameMeasurements)
 	if measurementQuery.Options.MetadataAsLabels {
-		setFieldLabels(frames)
+		setFieldLabels(frames, measurementQuery.Options)
 	}
 	return applyFrameFormat(sortByStatus(frames), measurementQuery.Options.FrameFormat), nil
 }
