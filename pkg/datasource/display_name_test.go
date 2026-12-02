@@ -76,9 +76,9 @@ func TestSetMeasurementFrameNames_KeepsOtherText(t *testing.T) {
 
 	frame := makeMeasurementFrame(t, map[string]interface{}{"status": "Good"})
 
-	setMeasurementFrameNames(data.Frames{frame}, schemas.MeasurementQueryOptions{}, `$__interval ${__field.name} ${__field.labels.status}`)
+	setMeasurementFrameNames(data.Frames{frame}, schemas.MeasurementQueryOptions{}, `$__interval ${__field.displayName} ${__field.labels.status}`)
 
-	assert.Equal(t, "$__interval ${__field.name} Good", displayNameOf(t, frame))
+	assert.Equal(t, "$__interval ${__field.displayName} Good", displayNameOf(t, frame))
 }
 
 func makeAssetQueryInput(t *testing.T) (data.Frames, map[uuid.UUID]schemas.Asset, []schemas.AssetProperty) {
@@ -235,4 +235,25 @@ func TestSetFieldLabels_LeavesOutQueryNameAndAggregation(t *testing.T) {
 	require.NotNil(t, field)
 	assert.NotContains(t, field.Labels, "QueryName")
 	assert.NotContains(t, field.Labels, "Aggregation")
+}
+
+func TestSetMeasurementFrameNames_TemplateReplacesFieldName(t *testing.T) {
+	t.Parallel()
+
+	frame := makeMeasurementFrame(t, map[string]interface{}{"status": "Good"})
+
+	setMeasurementFrameNames(data.Frames{frame}, schemas.MeasurementQueryOptions{}, `${__field.name}`)
+
+	assert.Equal(t, valueFieldName, displayNameOf(t, frame))
+}
+
+func TestSetMeasurementFrameNames_TemplateReplacesAllLabelsWithoutQueryNameAndAggregation(t *testing.T) {
+	t.Parallel()
+
+	frame := makeMeasurementFrame(t, map[string]interface{}{"status": "Good"})
+	options := schemas.MeasurementQueryOptions{QueryName: "Hourly", Aggregation: &schemas.Aggregation{Name: schemas.Mean}}
+
+	setMeasurementFrameNames(data.Frames{frame}, options, `${__field.labels}`)
+
+	assert.Equal(t, `DatabaseName="factory", Description="Oven temperature", MeasurementName="temperature", MeasurementUUID="uuid-123", status="Good"`, displayNameOf(t, frame))
 }
