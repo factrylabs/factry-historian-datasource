@@ -42,8 +42,10 @@ overrides:
   prismjs: 1.30.0
   protocol-buffers-schema: 3.6.1
   # Scoped to 6.x: react-router-dom@5 still pulls react-router@5, which the
-  # 6.x advisories do not cover.
-  'react-router@6': 6.30.4
+  # 6.x advisories do not cover. No 6.x release fixes CVE-2026-139998, so
+  # react-router-dom-v5-compat gets 7.x. Webpack keeps react-router external,
+  # so this only changes the copy used by the tests, not the bundle.
+  'react-router@6': 7.18.7
   # Scoped to 11.x: schema-utils and the ajv plugins ask for uuid ^8.
   'uuid@11': 11.1.1
   source-map-js: 1.2.2
