@@ -199,6 +199,7 @@ Returns simple event info and properties in a format usable for the table panel.
 - Asset (name)
 - AssetPath
 - EventType
+- EventName (empty for an unnamed event)
 - StartTime
 - StopTime
 - Duration
@@ -222,6 +223,7 @@ Returns periodic event properties in a format usable for the trends panel in a s
     - EventType (name)
     - EventTypeUUID
     - EventUUID
+    - EventName (empty for an unnamed event)
     - Property (name)
     - StartTime
     - StopTime

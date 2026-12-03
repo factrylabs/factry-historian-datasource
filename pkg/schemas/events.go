@@ -31,6 +31,7 @@ type Event struct {
 	StartTime              time.Time
 	StopTime               *time.Time
 	ParentUUID             *uuid.UUID
+	Name                   *string
 	Properties             *EventProperties
 	Parent                 *Event
 	Source                 EventSource

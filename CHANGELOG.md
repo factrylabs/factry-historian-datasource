@@ -8,6 +8,7 @@
 ### Features
 
 - **Event queries can include events that are only partly inside the time range.** A new Match mode on the Events tab picks which events a query returns: Contained (start and stop in the range), Starts in range, Ends in range, or Overlapping (active at any time in the range, running events included). New event queries and annotations default to Overlapping, so an event that started before the dashboard range still shows up. Existing panels, and panels created against an older Historian, keep Contained and return the same events as before, also after the Historian is upgraded. Requires Historian v8.4.0 or newer, and the option is hidden on older Historians.
+- **Event names in event queries.** Simple event queries return an `EventName` column with the name of each event, normally its batch ID, and `Parent_EventName` when parent info is included. Periodic queries add `EventName` and `Parent_EventName` labels. The WHERE filter offers `event_name` and `parent:event_name` to filter events on their own name or their parent's, for example all phases of batch `B-042`. Requires Historian v8.3.0 or newer: on older Historians the column stays empty and the filter keys are hidden. An event property named `EventName` now shows as `EventName (property)`, as a column and as a label.
 
 ## v4.1.0
 

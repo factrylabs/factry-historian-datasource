@@ -29,6 +29,7 @@ overrides:
   '@tootallnate/once': 2.0.1
   'brace-expansion@1': 1.1.21
   'brace-expansion@5': 5.0.12
+  cross-spawn: 7.1.0
   browserslist: 4.28.9
   'diff@4': 4.0.4
   dompurify: 3.4.17
@@ -41,13 +42,15 @@ overrides:
   prismjs: 1.30.0
   protocol-buffers-schema: 3.6.1
   # Scoped to 6.x: react-router-dom@5 still pulls react-router@5, which the
-  # 6.x advisories do not cover.
-  'react-router@6': 6.30.4
+  # 6.x advisories do not cover. No 6.x release fixes CVE-2026-139998, so
+  # react-router-dom-v5-compat gets 7.x. Webpack keeps react-router external,
+  # so this only changes the copy used by the tests, not the bundle.
+  'react-router@6': 7.18.7
   # Scoped to 11.x: schema-utils and the ajv plugins ask for uuid ^8.
   'uuid@11': 11.1.1
   source-map-js: 1.2.2
-  websocket-driver: 0.7.5
-  ws: 8.21.3
+  websocket-driver: 0.8.2
+  ws: 8.23.0
   'yaml@1': 1.10.3
   'yaml@2': 2.9.0
 
