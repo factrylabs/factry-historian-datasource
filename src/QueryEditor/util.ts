@@ -213,19 +213,6 @@ export function selectable(store: Array<SelectableValue<string>>, value?: string
   return store.filter((e) => e.value === value)
 }
 
-export function enumKeys<O extends object, K extends keyof O = keyof O>(obj: O): K[] {
-  return Object.keys(obj).filter((k) => Number.isNaN(+k)) as K[]
-}
-
-export function getAggregations(): Array<SelectableValue<string>> {
-  return Object.values(AggregationName).map((aggregation) => {
-    return {
-      label: aggregation,
-      value: aggregation,
-    } as SelectableValue<string>
-  })
-}
-
 export function getAggregationsForDatatypes(datatypes: string[]): Array<SelectableValue<string>> {
   let aggregations = Object.values(AggregationName)
 
@@ -562,12 +549,6 @@ export function matchedAssets(selectedAssets: string[], assets: Asset[]): Asset[
 
 interface Named {
   Name: string
-}
-
-export const sortByName = (a: Named, b: Named): number => {
-  const idA = a.Name.toUpperCase()
-  const idB = b.Name.toUpperCase()
-  return idA.localeCompare(idB)
 }
 
 export function sortByLabel(a: CascaderOption | SelectableValue, b: CascaderOption | SelectableValue): number {

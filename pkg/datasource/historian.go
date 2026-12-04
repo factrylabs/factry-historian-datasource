@@ -21,8 +21,7 @@ var (
 
 // DataSource consts
 const (
-	PluginID            string = "factry-historian-datasource"
-	DefaultHistorianURL string = "http://127.0.0.1:8000"
+	PluginID string = "factry-historian-datasource"
 )
 
 // HistorianDataSource ...

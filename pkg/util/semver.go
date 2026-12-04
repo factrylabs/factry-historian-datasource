@@ -145,11 +145,6 @@ func isNumeric(s string) bool {
 	return err == nil
 }
 
-// IsValidSemver checks if a string is a valid semver. Example: 1.2.3-beta.1
-func IsValidSemver(version string) bool {
-	return semVerRegex.MatchString(version)
-}
-
 // CheckMinimumVersion checks if the historian version is not less than minVersion
 func CheckMinimumVersion(info *schemas.HistorianInfo, minVersion string, includePreReleases bool) bool {
 	if info == nil {

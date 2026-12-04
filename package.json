@@ -22,7 +22,6 @@
   "license": "Apache-2.0",
   "devDependencies": {
     "@axe-core/playwright": "^4.14.0",
-    "@babel/core": "^7.29.7",
     "@grafana/eslint-config": "^8.2.0",
     "@grafana/plugin-e2e": "^3.15.2",
     "@grafana/tsconfig": "1.2.0-rc1",
@@ -62,7 +61,6 @@
     "style-loader": "3.3.3",
     "swc-loader": "^0.2.7",
     "ts-node": "^10.9.2",
-    "tsconfig-paths": "^4.2.0",
     "typescript": "5.9.2",
     "webpack": "^5.112.0",
     "webpack-cli": "^5.1.4",
@@ -82,7 +80,6 @@
     "@grafana/schema": "~11.6.16",
     "@grafana/ui": "~11.6.16",
     "debounce-promise": "^3.1.2",
-    "downshift": "^9.4.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "tslib": "2.5.3"

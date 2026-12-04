@@ -35,8 +35,6 @@ export interface Query extends DataQuery {
   historianInfo?: HistorianInfo
 }
 
-export const defaultQuery: Partial<Query> = {}
-
 /**
  * These are options configured for each DataSource instance.
  */
@@ -55,11 +53,6 @@ export interface HistorianDataSourceOptions extends DataSourceJsonData {
  */
 export interface HistorianSecureJsonData {
   token?: string
-}
-
-export interface MeasurementByName {
-  Measurement: string
-  Name: string
 }
 
 export enum AggregationName {

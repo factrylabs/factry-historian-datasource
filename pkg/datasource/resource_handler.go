@@ -25,20 +25,6 @@ type HistorianResourceQuery struct {
 	Type        string      `json:"type"`
 }
 
-// GetResourceQuery unmarshals a resource query
-func GetResourceQuery(body []byte) (*HistorianResourceQuery, error) {
-	query := HistorianResourceQuery{}
-	if err := json.Unmarshal(body, &query); err != nil {
-		return nil, ErrorFailedUnmarshalingResourceQuery
-	}
-
-	if query.Type == "" {
-		return nil, ErrorInvalidResourceCallQuery
-	}
-
-	return &query, nil
-}
-
 // CallResource is used to handle resource calls
 func (ds *HistorianDataSource) CallResource(ctx context.Context, req *backend.CallResourceRequest, sender backend.CallResourceResponseSender) error {
 	return ds.resourceHandler.CallResource(ctx, req, sender)
