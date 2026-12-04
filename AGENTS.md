@@ -66,7 +66,7 @@ factry-historian-datasource/
 ├── Magefile.go                 # Mage build config for Go backend
 ├── docker-compose.yaml         # Local dev: Grafana on :3001, Delve debugger on :2345
 ├── package.json                # Frontend deps (pnpm, Node >=20)
-├── go.mod                      # Go module (go 1.26)
+├── go.mod                      # Go module
 ├── SCHEMA.md                   # Documents query JSON structures and response formats
 └── .bra.toml                   # BRA file watcher config for Go hot-reload in dev
 ```
@@ -106,11 +106,11 @@ The plugin supports five query modes, selected via tabs in the Query Editor:
 
 ### Prerequisites
 
-- **Go** 1.23.2+ (the go.mod specifies 1.26 syntax)
-- **Mage** — Go build tool (`go install github.com/magefile/mage@latest`)
-- **Node.js** 24 LTS (see `.nvmrc`)
-- **pnpm** 11.20.0 (`corepack enable`, then the `packageManager` field pins it)
-- **Docker** — for running local Grafana instance
+- **Go**: the version in the `go` line of `go.mod`
+- **Mage**: Go build tool (`go install github.com/magefile/mage@latest`)
+- **Node.js**: the version in `.nvmrc`
+- **pnpm**: run `corepack enable`, then the `packageManager` field in `package.json` pins the version
+- **Docker**: for running a local Grafana instance
 
 ### Local Development
 
@@ -291,7 +291,7 @@ Use EventTypePropertiesValuesFilter instead.
 ### Go
 
 - **Module:** `github.com/factrylabs/factry-historian-datasource.git`
-- **Linting:** golangci-lint v2.10.1 (config in `.golangci.yml`)
+- **Linting:** golangci-lint, with the config in `.golangci.yml` and the version pinned in `.github/workflows/ci.yml`
 - **Error handling:** Use `github.com/pkg/errors` for wrapping errors with context
 - **Testing:** Use `github.com/stretchr/testify` assertions
 - **Generated files:** `pkg/proto/arrow.pb.go` is generated — never edit manually; regenerate with `make gen_proto`
@@ -341,7 +341,7 @@ A 5-second TTL in-memory cache for `getResource` metadata requests, which saves 
 Runs on push to `main`, PRs to `main`, weekly on `main` (Monday 06:17 UTC), and as a called workflow from `release.yml`:
 
 1. **Frontend checks:** typecheck → lint → test:ci → build
-2. **Go lint:** golangci-lint v2.10.1
+2. **Go lint:** golangci-lint
 3. **Go security:** gosec
 4. **Go tests:** `mage coverage`
 5. **Go build:** `mage buildAll`
@@ -415,7 +415,7 @@ The release workflow runs the full suite again on the tagged commit. Pushing the
 - Asset paths on the demo, as everywhere in Historian, separate levels with two backslashes (`MyFactory\\ProductionLine1`).
 
 The dev Docker image (`.config/Dockerfile`) includes:
-- Go 1.23.2 for in-container compilation
+- Go for in-container compilation (`GO_VERSION` in the Dockerfile)
 - Delve debugger
 - Mage build tool
 - BRA file watcher (`.bra.toml`) for Go hot-reload
@@ -436,9 +436,9 @@ The backend uses Apache Arrow format (via protobuf) for efficient data frame ser
 
 ## Common Pitfalls
 
-- **pnpm only:** This project uses pnpm 11.20.0 (locked via `packageManager`). Do not use npm or yarn.
+- **pnpm only:** `packageManager` in `package.json` pins the version. Do not use npm or yarn.
 - **Dependency overrides live in `pnpm-workspace.yaml`,** not in a `pnpm` field in `package.json`: pnpm 11 stopped reading that field. The same file's `allowBuilds` lists the dependencies permitted to run install scripts, which pnpm 11 blocks by default.
-- **Node 24:** Required. Check `.nvmrc`.
+- **Node:** use the version in `.nvmrc`.
 - **dist/ is gitignored:** Always build before running `make run_server`. The `run_debug` target builds automatically.
 - **plugin.json templates:** If you need the actual version string in plugin.json, look at `dist/plugin.json` (after build), not `src/plugin.json`.
 - **Go field casing:** API response structs use PascalCase (e.g., `Measurement.UUID`). TypeScript interfaces mirror this convention intentionally.
