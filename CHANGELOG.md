@@ -3,6 +3,12 @@
 > ⚠️ **Minimum supported Factry Historian version: v7.3.0.**
 > Versions of this plugin from v4.0.0 onwards no longer ship compatibility code for Historian instances older than v7.3.0. Earlier Historian versions are not supported, so upgrade your Historian before updating this plugin.
 
+## Unreleased
+
+### Bug fixes
+
+- Fixed `${__field.name}` and `${__field.labels}` staying as literal text in the datasource display name template. They now render the same as in a panel Display name when "Add metadata as labels" is on.
+
 ## v4.1.0
 
 ### Features
