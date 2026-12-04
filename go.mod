@@ -1,6 +1,6 @@
 module github.com/factrylabs/factry-historian-datasource.git
 
-go 1.26.6
+go 1.26.10
 
 require (
 	github.com/go-playground/form v3.1.4+incompatible
