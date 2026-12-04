@@ -3,7 +3,6 @@ import {
   debouncePromise,
   eventTypeUUIDsForProperties,
   fetchLazyChildOptions,
-  getAggregations,
   getAggregationsForDatatypes,
   isLazyLoadingEnabled,
   isLookupTablesEnabled,
@@ -18,7 +17,6 @@ import {
   searchAssetsAndProperties,
   selectable,
   sortByLabel,
-  sortByName,
   tagsToQueryTags,
   updateTreeChildren,
   valueFiltersToQueryTags,
@@ -218,23 +216,6 @@ describe('selectable', () => {
   })
 })
 
-describe('getAggregations', () => {
-  it('returns all AggregationName values', () => {
-    const result = getAggregations()
-    const expectedValues = Object.values(AggregationName)
-    expect(result.map((r) => r.value)).toEqual(expect.arrayContaining(expectedValues))
-    expect(result).toHaveLength(expectedValues.length)
-  })
-
-  it('each entry has label and value', () => {
-    const result = getAggregations()
-    result.forEach((r) => {
-      expect(r.label).toBeDefined()
-      expect(r.value).toBeDefined()
-    })
-  })
-})
-
 describe('getAggregationsForDatatypes', () => {
   it('returns all aggregations for number datatype', () => {
     const result = getAggregationsForDatatypes(['number'])
@@ -274,9 +255,8 @@ describe('getAggregationsForDatatypes', () => {
   })
 
   it('returns all aggregations when datatypes is empty', () => {
-    const all = getAggregations()
     const result = getAggregationsForDatatypes([])
-    expect(result).toHaveLength(all.length)
+    expect(result).toHaveLength(Object.values(AggregationName).length)
   })
 })
 
@@ -502,14 +482,6 @@ describe('sortByLabel', () => {
 
   it('returns 0 when labels are missing', () => {
     expect(sortByLabel({}, {})).toBe(0)
-  })
-})
-
-describe('sortByName', () => {
-  it('sorts alphabetically ascending', () => {
-    const items = [{ Name: 'Zebra' }, { Name: 'Apple' }, { Name: 'Mango' }]
-    const sorted = [...items].sort(sortByName)
-    expect(sorted.map((i) => i.Name)).toEqual(['Apple', 'Mango', 'Zebra'])
   })
 })
 

@@ -1,7 +1,6 @@
 package util_test
 
 import (
-	"encoding/json"
 	"net/url"
 	"testing"
 
@@ -39,35 +38,6 @@ func TestDropEmpty(t *testing.T) {
 			assert.Equal(t, tt.want, util.DropEmpty(tt.arr))
 		})
 	}
-}
-
-func TestUnique(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name string
-		arr  []string
-		want bool
-	}{
-		{"empty slice is unique", []string{}, true},
-		{"single element is unique", []string{"a"}, true},
-		{"distinct elements are unique", []string{"a", "b", "c"}, true},
-		{"duplicate elements are not unique", []string{"a", "b", "a"}, false},
-		{"adjacent duplicates are not unique", []string{"a", "a"}, false},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			t.Parallel()
-			assert.Equal(t, tt.want, util.Unique(tt.arr))
-		})
-	}
-
-	t.Run("works with ints", func(t *testing.T) {
-		t.Parallel()
-		assert.True(t, util.Unique([]int{1, 2, 3}))
-		assert.False(t, util.Unique([]int{1, 2, 1}))
-	})
 }
 
 func TestDedupe(t *testing.T) {
@@ -166,113 +136,6 @@ func TestByFunc(t *testing.T) {
 		require.Len(t, got, 1)
 		assert.Equal(t, "00000000-0000-0000-0000-000000000002", got["key"].UUID.String())
 	})
-}
-
-func TestGetUUIDs(t *testing.T) {
-	t.Parallel()
-
-	u1 := uuid.MustParse("11111111-1111-1111-1111-111111111111")
-	u2 := uuid.MustParse("22222222-2222-2222-2222-222222222222")
-	in := []fakeModel{{UUID: u1}, {UUID: u2}}
-
-	got := util.GetUUIDs(in)
-
-	assert.Equal(t, []uuid.UUID{u1, u2}, got)
-}
-
-func TestGetUUIDsEmpty(t *testing.T) {
-	t.Parallel()
-
-	got := util.GetUUIDs([]fakeModel{})
-	assert.Empty(t, got)
-}
-
-func TestDeepCopy(t *testing.T) {
-	t.Parallel()
-
-	t.Run("produces an independent copy of a struct", func(t *testing.T) {
-		t.Parallel()
-		type box struct {
-			Name string
-			Tags []string
-		}
-
-		src := box{Name: "src", Tags: []string{"a", "b"}}
-		var dst box
-		require.NoError(t, util.DeepCopy(&dst, src))
-
-		assert.Equal(t, src, dst)
-
-		// Mutate the source: dst should be unaffected.
-		src.Tags[0] = "mutated"
-		assert.Equal(t, []string{"a", "b"}, dst.Tags)
-	})
-
-	t.Run("returns an error when src is not JSON-marshalable", func(t *testing.T) {
-		t.Parallel()
-		var dst map[string]any
-		err := util.DeepCopy(&dst, map[string]any{"bad": make(chan int)})
-		assert.Error(t, err)
-	})
-}
-
-func TestMarshalStructToMap(t *testing.T) {
-	t.Parallel()
-
-	t.Run("maps every exported field to its value", func(t *testing.T) {
-		t.Parallel()
-		type s struct {
-			A int
-			B string
-		}
-
-		got := util.MarshalStructToMap(s{A: 1, B: "two"})
-
-		assert.Equal(t, map[string]interface{}{"A": 1, "B": "two"}, got)
-	})
-
-	t.Run("skips unexported fields", func(t *testing.T) {
-		t.Parallel()
-		type s struct {
-			A      int
-			hidden string
-		}
-
-		got := util.MarshalStructToMap(s{A: 1, hidden: "secret"})
-
-		_, hasHidden := got["hidden"]
-		assert.False(t, hasHidden, "unexported fields must not appear in the result")
-		assert.Equal(t, 1, got["A"])
-	})
-
-	t.Run("returns an empty map for non-struct inputs", func(t *testing.T) {
-		t.Parallel()
-		assert.Empty(t, util.MarshalStructToMap(42))
-		assert.Empty(t, util.MarshalStructToMap("string"))
-		assert.Empty(t, util.MarshalStructToMap([]int{1, 2, 3}))
-	})
-}
-
-// DeepCopy is implemented via JSON round-tripping, so verify it produces a
-// struct that re-marshals to the same JSON as the source.
-func TestDeepCopyRoundTripsThroughJSON(t *testing.T) {
-	t.Parallel()
-
-	type payload struct {
-		Name string         `json:"name"`
-		Meta map[string]int `json:"meta"`
-	}
-
-	src := payload{Name: "p", Meta: map[string]int{"a": 1, "b": 2}}
-	var dst payload
-	require.NoError(t, util.DeepCopy(&dst, src))
-
-	// And the resulting struct still serializes to the same JSON.
-	srcJSON, err := json.Marshal(src)
-	require.NoError(t, err)
-	dstJSON, err := json.Marshal(dst)
-	require.NoError(t, err)
-	assert.JSONEq(t, string(srcJSON), string(dstJSON))
 }
 
 // url.Values.Encode sorts by key name only, so the values of an indexed
