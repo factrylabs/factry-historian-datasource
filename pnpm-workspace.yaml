@@ -42,8 +42,8 @@ overrides:
   prismjs: 1.30.0
   protocol-buffers-schema: 3.6.1
   # Scoped to 6.x: react-router-dom@5 still pulls react-router@5, which the
-  # 6.x advisories do not cover.
-  'react-router@6': 6.30.4
+  # 6.x advisories do not cover. GHSA-x8j4-g9rr-8j87 has no 6.x patch.
+  'react-router@6': 7.18.5
   # Scoped to 11.x: schema-utils and the ajv plugins ask for uuid ^8.
   'uuid@11': 11.1.1
   source-map-js: 1.2.2

@@ -5,9 +5,23 @@
 
 ## v4.2.0
 
+### ⚠️ Breaking changes
+
+- With "Add metadata as labels" on, a series now gets a `QueryName` label if its query has a Query name, and an `Aggregation` label if its query has an aggregation. A tag with the same key keeps its value. This changes the label set of alert instances, so existing alert instances are replaced by new ones. Math expressions such as `$A - $B` no longer match series of queries with a different name or aggregation one to one. SQL expressions on the Table format get a column for each of these labels.
+
 ### Features
 
 - **Event queries can include events that are only partly inside the time range.** A new Match mode on the Events tab picks which events a query returns: Contained (start and stop in the range), Starts in range, Ends in range, or Overlapping (active at any time in the range, running events included). New event queries and annotations default to Overlapping, so an event that started before the dashboard range still shows up. Existing panels, and panels created against an older Historian, keep Contained and return the same events as before, also after the Historian is upgraded. Requires Historian v8.4.0 or newer, and the option is hidden on older Historians.
+
+### Bug fixes
+
+- Fixed `${__field.labels.QueryName}` and `${__field.labels.Aggregation}` rendering empty in a panel Display name. They need "Add metadata as labels" on.
+
+## Unreleased
+
+### Bug fixes
+
+- Fixed `${__field.name}` and `${__field.labels}` staying as literal text in the datasource display name template. They now render the same as in a panel Display name when "Add metadata as labels" is on.
 
 ## v4.1.0
 

@@ -149,9 +149,7 @@ All primary tasks go through `make`. Run `make help` to see all targets.
 | `make package` | Build zip + sign plugin (requires GRAFANA_API_KEY) |
 | `make gen_proto` | Regenerate `pkg/proto/arrow.pb.go` from `arrow.proto` |
 | `make version` | Print current version (e.g. `v3.0.0`) |
-| `make version_bump_patch` | Bump patch version, update package.json, commit, tag |
-| `make version_bump_minor` | Bump minor version, update package.json, commit, tag |
-| `make version_bump_major` | Bump major version, update package.json, commit, tag |
+| `make version_<part>_bump set_frontend_version` | Bump the major, minor or patch version in `Makefile` and `package.json`. No commit, no tag |
 
 ### Frontend-only scripts (via pnpm)
 
@@ -305,7 +303,7 @@ Use EventTypePropertiesValuesFilter instead.
 
 ### Version Management
 
-The canonical version is defined in `Makefile` (`major`, `minor`, `patch` variables). The `package.json` version is kept in sync via `make set_frontend_version`. Always use the `make version_bump_*` targets to update versions — do not manually edit version numbers in multiple files.
+The canonical version is defined in `Makefile` (`major`, `minor`, `patch` variables). The `package.json` version is kept in sync via `make set_frontend_version`. Update versions with `make version_<part>_bump set_frontend_version`, not by hand. Tags go on the merged commit: see [Release Process](#release-process).
 
 ---
 
@@ -338,7 +336,7 @@ A 5-second TTL in-memory cache for `getResource` metadata requests, which saves 
 
 ### CI (`.github/workflows/ci.yml`)
 
-Runs on push to `main`, PRs to `main`, weekly on `main` (Monday 06:17 UTC), and as a called workflow from `release.yml`:
+Runs on push to `main` and `release/v*`, on PRs into them, weekly on `main` (Monday 06:17 UTC), and as a called workflow from `release.yml`:
 
 1. **Frontend checks:** typecheck → lint → test:ci → build
 2. **Go lint:** golangci-lint
@@ -360,11 +358,12 @@ A failed scheduled run is mailed only to whoever last edited that workflow's `cr
 
 Triggered by tags matching `v*`:
 
-1. Run the full CI suite on the tagged commit (`ci` job, calls `ci.yml`). Nothing below starts until it passes.
-2. Build + sign + package plugin
-3. Upload to Factry Portal (uses `FACTRY_PORTAL_PRODUCT_UPDATES_JWT_TOKEN` and `FACTRY_PORTAL_PRODUCT_UPDATES_URL` secrets)
-4. Create GitHub draft release
-5. Sync the changelog to Archbee (`archbee-sync` job), once both the release and the CI suite passed
+1. `check-branch`: a `vX.Y.Z` tag must be on `release/vX.Y`, or nothing is built or uploaded. The job runs from the tagged commit, so it catches mistakes; a tag on a commit without it is not checked. A tag with a suffix (`v4.1.1-rc.1`) skips the check: it builds, signs and uploads from any branch. The tag must equal `v` plus the `package.json` version, so it uploads that suffixed version.
+2. Run the full CI suite on the tagged commit (`ci` job, calls `ci.yml`). Nothing below starts until it and `check-branch` pass.
+3. Build + sign + package plugin
+4. Upload to Factry Portal (uses `FACTRY_PORTAL_PRODUCT_UPDATES_JWT_TOKEN` and `FACTRY_PORTAL_PRODUCT_UPDATES_URL` secrets)
+5. Create GitHub draft release
+6. Sync the changelog to Archbee (`archbee-sync` job), once both the release and the CI suite passed
 
 ### Archbee changelog sync
 
@@ -376,21 +375,60 @@ The `archbee-sync` job publishes the released version to the docs site. It extra
 - Requires the `ARCHBEE_GITHUB_TOKEN` secret, with contents and pull request write access on `factrylabs/archbee`.
 - The job is idempotent: if the page already has a `## <tag>` heading it does nothing.
 
-### Release Process
+### Branches
+
+The datasource uses the release-branch model of historian-server.
+
+- `main` holds the next minor. PRs for unreleased work target `main`.
+- `release/vX.Y` holds one minor: its patches and its tags. It is cut from `main` when the minor is feature-ready. Then `main` is bumped to the next minor.
+- Release tags go only on `release/vX.Y`.
+- The release line is where the Grafana catalog review happens. Review fixes land on `release/vX.Y` and the tag moves onto them, while `main` keeps taking new work.
+- Only the line whose version is newest on grafana.com can ship patches. The plugin validator in the release workflow fails a version that is not above the latest one on grafana.com.
+- A fix for a released bug targets that line's `release/vX.Y`, on a `fix/<ADO id>-<desc>` branch. Then it is merged forward to `main`.
+- Dependency and CVE fixes follow the same rule. Dependabot security PRs only target `main`, so start the fix on the release line yourself. The plugin validator fails a release on any high or critical vulnerability in `pnpm-lock.yaml`.
+- CodeQL (default setup) does not run on PRs into `release/v*`, only on PRs into `main`. A fix on the release line is scanned in its merge-forward PR.
+- Never force-push or rebase `main` or `release/*`. Never merge `main` into a release branch, or a newer line into an older one.
+
+Merge forward on a `merge/` branch cut from the target:
 
 ```bash
-# 1. Update version
-make version_bump_patch   # or minor / major
-# This commits Makefile, package.json, pnpm-lock.yaml and creates a git tag
+git fetch origin
+git switch -c merge/v4.1-into-main origin/main
+git merge --no-ff origin/release/v4.1
+git push -u origin merge/v4.1-into-main   # PR into main
+```
 
-# 2. Push main and wait for its CI run to pass
-git push origin main
+- Merge these PRs with **Create a merge commit**. "Rebase and merge" gives the commits new SHAs and drops the merge commit. All other PRs use "Rebase and merge".
+- `Makefile`, `package.json` and `CHANGELOG.md` conflict on most merges forward. Keep `main`'s version numbers. `CHANGELOG.md` lists the newest version first, and the draft release takes its first `## ` section, so put the release's entry below any newer `## vX.Y.Z` section on `main`.
 
-# 3. Push the tag to trigger the release workflow
+### Release Process
+
+A release is one PR with one commit `chore: release vX.Y.Z` into `release/vX.Y`, then a tag on that commit after it merges.
+
+```bash
+git fetch --tags origin
+git switch -c chore/<ADO id>-release-vX.Y.Z origin/release/vX.Y
+make version_patch_bump set_frontend_version   # a minor is already bumped on main
+# Add the "## vX.Y.Z" section with "released: DD/MM/YYYY" to CHANGELOG.md
+git commit -am "chore: release vX.Y.Z"           # PR into release/vX.Y
+```
+
+CI reports an unbumped version only as a warning, so check by hand that `Makefile` and `package.json` say vX.Y.Z. A missed bump fails the release workflow before the upload; fix it in a PR and move the tag.
+
+Wait for the CI run on `release/vX.Y` to pass before you tag. The release workflow runs the full suite again on the tagged commit, so this avoids two runs on a commit that is about to fail.
+
+"Rebase and merge" gives the release commit a new SHA, so tag the merged commit, never a local one:
+
+```bash
+git fetch origin
+git log -1 origin/release/vX.Y                   # must be the release commit
+git tag -a vX.Y.Z origin/release/vX.Y -m vX.Y.Z
 git push origin vX.Y.Z
 ```
 
-The release workflow runs the full suite again on the tagged commit. Pushing the tag only after main is green avoids running both suites at once on a commit that is about to fail.
+Then merge `release/vX.Y` forward into `main`.
+
+A new minor: `git push origin origin/main:refs/heads/release/vX.Y`, release it as above without the bump, then bump `main` with `make version_minor_bump set_frontend_version` in a PR.
 
 ---
 

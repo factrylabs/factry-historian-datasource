@@ -253,25 +253,54 @@ func getMeasurementFrameName(frame *data.Frame, includeDatabaseName, includeDesc
 	return getMetaValueFromFrame(frame, "MeasurementName") + getFrameSuffix(frame, includeDatabaseName, includeDescription)
 }
 
-// displayNameLabelPattern matches the Grafana label placeholders
-// ${__field.labels["key"]} and ${__field.labels.key}.
-var displayNameLabelPattern = regexp.MustCompile(`\$\{__field\.labels(?:\["([^"]*)"\]|\.([A-Za-z0-9_]+))\}`)
+// displayNamePattern matches the Grafana placeholders ${__field.name},
+// ${__field.labels}, ${__field.labels["key"]} and ${__field.labels.key}.
+var displayNamePattern = regexp.MustCompile(`\$\{__field\.(?:name|labels(?:\["([^"]*)"\]|\.([A-Za-z0-9_]+))?)\}`)
 
-// renderDisplayName fills the label placeholders of a display name template
-// with the frame's labels and metadata. A label the frame lacks renders empty,
-// other text is kept as is. QueryName and Aggregation come from the query
-// options. They are not field labels, so alert rules and SQL expressions keep
-// their label sets. A frame label with the same key wins.
+// renderDisplayName fills the field placeholders of a display name template
+// like Grafana does for a panel display name. A label the frame lacks renders
+// empty, other text is kept as is.
 func renderDisplayName(template string, frame *data.Frame, options schemas.MeasurementQueryOptions) string {
-	labels := map[string]string{"QueryName": options.QueryName}
-	if options.Aggregation != nil {
-		labels["Aggregation"] = string(options.Aggregation.Name)
-	}
-	maps.Copy(labels, mergedLabelsFromMeta(frame))
-	return displayNameLabelPattern.ReplaceAllStringFunc(template, func(placeholder string) string {
-		match := displayNameLabelPattern.FindStringSubmatch(placeholder)
+	labels := fieldLabels(frame, options)
+	return displayNamePattern.ReplaceAllStringFunc(template, func(placeholder string) string {
+		switch placeholder {
+		case "${__field.name}":
+			return valueFieldName
+		case "${__field.labels}":
+			return formatLabels(labels)
+		}
+		match := displayNamePattern.FindStringSubmatch(placeholder)
 		return labels[match[1]+match[2]]
 	})
+}
+
+// formatLabels mirrors Grafana's ${__field.labels}: key="value" pairs sorted
+// by key, without braces.
+func formatLabels(labels map[string]string) string {
+	if len(labels) == 0 {
+		return ""
+	}
+	pairs := make([]string, 0, len(labels))
+	for _, key := range slices.Sorted(maps.Keys(labels)) {
+		pairs = append(pairs, key+`="`+labels[key]+`"`)
+	}
+	return strings.Join(pairs, ", ")
+}
+
+// fieldLabels returns the frame's labels plus QueryName and Aggregation from
+// the query options. A frame label with the same key wins.
+func fieldLabels(frame *data.Frame, options schemas.MeasurementQueryOptions) map[string]string {
+	labels := mergedLabelsFromMeta(frame)
+	if labels == nil {
+		labels = map[string]string{}
+	}
+	if _, ok := labels["QueryName"]; !ok && options.QueryName != "" {
+		labels["QueryName"] = options.QueryName
+	}
+	if _, ok := labels["Aggregation"]; !ok && options.Aggregation != nil && options.Aggregation.Name != "" {
+		labels["Aggregation"] = string(options.Aggregation.Name)
+	}
+	return labels
 }
 
 // mergedLabelsFromMeta returns the per-frame label set: the optional Custom["Labels"] map
@@ -301,10 +330,10 @@ func mergedLabelsFromMeta(frame *data.Frame) map[string]string {
 }
 
 // setFieldLabels sets the labels for a given field
-func setFieldLabels(frames data.Frames) {
+func setFieldLabels(frames data.Frames, options schemas.MeasurementQueryOptions) {
 	for _, frame := range frames {
-		labels := mergedLabelsFromMeta(frame)
-		if labels == nil {
+		labels := fieldLabels(frame, options)
+		if len(labels) == 0 {
 			continue
 		}
 		for _, field := range frame.Fields {
@@ -627,6 +656,10 @@ func finalizeFlatFrames(frames data.Frames) data.Frames {
 		}
 
 		labels := mergedLabelsFromMeta(frame)
+		if labels == nil {
+			labels = map[string]string{}
+		}
+		maps.Copy(labels, valueField.Labels)
 
 		for _, field := range frame.Fields {
 			field.Labels = nil

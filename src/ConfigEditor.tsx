@@ -4,7 +4,7 @@ import { DataSourcePluginOptionsEditorProps, SelectableValue } from '@grafana/da
 import { HistorianDataSourceOptions, HistorianSecureJsonData, TabIndex } from './types'
 
 const displayNameTooltip =
-  'Default series display name for queries of this tab. Use ${__field.labels["<label>"]} to insert a label. ' +
+  'Default series display name for queries of this tab. Use ${__field.labels["<label>"]} to insert a label, ${__field.labels} for all labels or ${__field.name} for the field name. ' +
   'Leave empty to keep the built-in name, which also lists tags such as status. A display name set on a panel still takes precedence.'
 
 interface Props extends DataSourcePluginOptionsEditorProps<HistorianDataSourceOptions> {}
