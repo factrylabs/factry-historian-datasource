@@ -4,7 +4,7 @@ ARG grafana_image=grafana-oss
 FROM --platform=$BUILDPLATFORM grafana/${grafana_image}:${grafana_version}
 
 ARG development=true
-ARG GO_VERSION=1.26.10
+ARG GO_VERSION=1.27.5
 
 RUN 
 
