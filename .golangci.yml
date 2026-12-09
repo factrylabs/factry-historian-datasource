@@ -97,7 +97,7 @@ linters:
     exhaustive:
       check:
         - switch
-        - map
+        - mapliteral
       default-signifies-exhaustive: true
       default-case-required: false
     revive:

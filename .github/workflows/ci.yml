@@ -106,7 +106,7 @@ jobs:
         if: steps.check-for-backend.outputs.has-backend == 'true'
         uses: actions/setup-go@v6
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           # setup-go v6 keys the module cache on go.mod by default; go.sum keeps
           # the key tied to the resolved dependency set, as v5 did.
           cache-dependency-path: go.sum
@@ -121,7 +121,7 @@ jobs:
           (github.event_name == 'push' && github.ref == 'refs/heads/main'))
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9.3.0
         with:
-          version: v2.12.2
+          version: v2.15.0
           only-new-issues: true
 
       - name: gosec
@@ -271,7 +271,7 @@ jobs:
         if: needs.build.outputs.has-backend == 'true'
         uses: actions/setup-go@v6
         with:
-          go-version: '1.26'
+          go-version: '1.27'
           # setup-go v6 keys the module cache on go.mod by default; go.sum keeps
           # the key tied to the resolved dependency set, as v5 did.
           cache-dependency-path: go.sum
