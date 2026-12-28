@@ -530,8 +530,15 @@ func setAssetFrameNames(frames data.Frames, assets map[uuid.UUID]schemas.Asset, 
 	return append(frames, additionalFrames...)
 }
 
+// fillInitialEmptyIntervals gives the empty intervals before the first real
+// value the value of the last known point. A frame whose first row is not older
+// than the query start has no last known point and stays as it is.
 func fillInitialEmptyIntervals(frames data.Frames, query schemas.Query) data.Frames {
 	for _, frame := range frames {
+		if !startsBefore(frame, query.Start) {
+			continue
+		}
+
 		valueField, _ := frame.FieldByName(valueFieldName)
 		if valueField == nil || valueField.Len() == 0 {
 			continue
@@ -591,20 +598,27 @@ func deleteFirstRow(frames data.Frames, lastKnownFrameIDs map[string]struct{}) d
 	return frames
 }
 
+// startsBefore reports whether the first row of the frame is older than start.
+// The historian returns times in whole milliseconds, so start is compared at
+// that precision.
+func startsBefore(frame *data.Frame, start time.Time) bool {
+	timeField, _ := frame.FieldByName("time")
+	if timeField == nil || timeField.Len() == 0 {
+		return false
+	}
+	first, ok := timeField.ConcreteAt(0)
+	if !ok {
+		return false
+	}
+	timestamp, ok := first.(time.Time)
+	return ok && timestamp.Before(start.Truncate(time.Millisecond))
+}
+
 // deleteFirstRowBefore removes the first row of every frame where that row is
-// older than start. The historian returns times in whole milliseconds, so start
-// is compared at that precision.
+// older than start.
 func deleteFirstRowBefore(frames data.Frames, start time.Time) {
 	for _, frame := range frames {
-		timeField, _ := frame.FieldByName("time")
-		if timeField == nil || timeField.Len() == 0 {
-			continue
-		}
-		first, ok := timeField.ConcreteAt(0)
-		if !ok {
-			continue
-		}
-		if timestamp, ok := first.(time.Time); ok && timestamp.Before(start.Truncate(time.Millisecond)) {
+		if startsBefore(frame, start) {
 			frame.DeleteRow(0)
 		}
 	}
