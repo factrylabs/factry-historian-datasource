@@ -347,3 +347,39 @@ func TestFillInitialEmptyValuesNeedsALastKnownPoint(t *testing.T) {
 		})
 	}
 }
+
+// Both orders keep the point where the value changed, which is the oldest of a
+// run of equal values.
+func TestChangesOnlyKeepsTheSamePointsInBothOrders(t *testing.T) {
+	t.Parallel()
+
+	lastKnown := lastKnownRow{-time.Hour, new(5.0)}
+	repeated := lastKnownRow{30 * time.Minute, new(5.0)}
+	changed := lastKnownRow{45 * time.Minute, new(8.0)}
+
+	tests := []struct {
+		name   string
+		desc   bool
+		answer []lastKnownRow
+		want   []lastKnownRow
+	}{
+		{name: "ascending", answer: []lastKnownRow{lastKnown, repeated, changed}, want: []lastKnownRow{lastKnown, changed}},
+		{name: "descending", desc: true, answer: []lastKnownRow{changed, repeated, lastKnown}, want: []lastKnownRow{changed, lastKnown}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ds, _ := lastKnownHistorian(t, "v8.4.0", answerRows(t, tt.answer...))
+
+			frames, err := queryLastKnown(ds, schemas.MeasurementQueryOptions{
+				IncludeLastKnownPoint: true,
+				ChangesOnly:           true,
+				Desc:                  tt.desc,
+			})
+
+			require.NoError(t, err)
+			require.Len(t, frames, 1)
+			assert.Equal(t, tt.want, lastKnownRows(t, frames[0]))
+		})
+	}
+}
