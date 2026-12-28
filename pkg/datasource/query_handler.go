@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net/http"
 	"net/url"
 	"slices"
 	"strconv"
@@ -354,62 +355,17 @@ func (ds *HistorianDataSource) handleQuery(ctx context.Context, query schemas.Qu
 		}
 	}
 
-	result, err := ds.API.MeasurementQuery(ctx, query)
+	var result data.Frames
+	var err error
+	if options.IncludeLastKnownPoint || options.FillInitialEmptyValues {
+		result, err = ds.queryWithLastKnownPoint(ctx, query, options)
+	} else {
+		result, err = ds.API.MeasurementQuery(ctx, query)
+	}
 	if err != nil {
 		return nil, err
 	}
 
-	if options.IncludeLastKnownPoint || options.FillInitialEmptyValues {
-		lastPointQuery := query
-		start := query.Start
-		lastPointQuery.End = &start
-		lastPointQuery.Start = time.Time{}.Add(time.Millisecond)
-		lastPointQuery.Aggregation = &schemas.Aggregation{
-			Name: "last",
-		}
-
-		lastKnowPointResults := data.Frames{}
-
-		if len(lastPointQuery.Tags) == 0 {
-			lastPointQuery.Tags = make(map[string]string)
-			lastPointQuery.Tags["status"] = "Good"
-
-			// If unfiltered query last point for each resulting data frame
-			for _, frame := range result {
-				getLastQueryForFrame := getLastQueryForFrame(frame, query)
-				lastResult, err := ds.API.MeasurementQuery(ctx, getLastQueryForFrame)
-				if err != nil {
-					return nil, err
-				}
-
-				lastKnowPointResults = append(lastKnowPointResults, lastResult...)
-			}
-		}
-
-		// OtherFrames
-		lastResult, err := ds.API.MeasurementQuery(ctx, lastPointQuery)
-		if err != nil {
-			return nil, err
-		}
-		lastKnowPointResults = append(lastKnowPointResults, lastResult...)
-
-		if options.Aggregation != nil {
-			lastKnowPointResults = convertLastKnownFramesForAggregation(lastKnowPointResults, options.Aggregation.Name)
-		}
-
-		// mergeFrames reports which frames actually received a last-known row at
-		// row 0, so deleteFirstRow trims only those and never a frame's first
-		// real sample.
-		var framesWithLastKnownPoint map[string]struct{}
-		result, framesWithLastKnownPoint = mergeFrames(lastKnowPointResults, result)
-		if options.FillInitialEmptyValues {
-			result = fillInitialEmptyIntervals(result, query)
-		}
-
-		if !options.IncludeLastKnownPoint {
-			result = deleteFirstRow(result, framesWithLastKnownPoint)
-		}
-	}
 	if options.ChangesOnly {
 		for _, frame := range result {
 			valueField, _ := frame.FieldByName(valueFieldName)
@@ -439,6 +395,111 @@ func (ds *HistorianDataSource) handleQuery(ctx context.Context, query schemas.Qu
 	}
 
 	return addMetaData(result, options.UseEngineeringSpecs), nil
+}
+
+// queryWithLastKnownPoint runs the query with the last point before the time
+// range added to each series, and applies the options that need that point.
+func (ds *HistorianDataSource) queryWithLastKnownPoint(ctx context.Context, query schemas.Query, options schemas.MeasurementQueryOptions) (data.Frames, error) {
+	historianInfo, err := ds.API.GetInfoCached(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// A boundary point is a raw value, which does not fit in a series of counts.
+	isCount := query.Aggregation != nil && query.Aggregation.Name == schemas.Count
+	if isCount || !util.CheckMinimumVersion(&historianInfo, "8.4.0", true) {
+		return ds.queryLastKnownPointSeparately(ctx, query, options)
+	}
+
+	boundaryQuery := query
+	boundaryQuery.BoundaryType = schemas.BoundaryBefore
+	result, err := ds.API.MeasurementQuery(ctx, boundaryQuery)
+	if err != nil {
+		// The historian rejects the whole query when the datatype of one
+		// measurement does not support a boundary point.
+		var httpError *api.HTTPError
+		if errors.As(err, &httpError) && httpError.StatusCode == http.StatusUnprocessableEntity {
+			return ds.queryLastKnownPointSeparately(ctx, query, options)
+		}
+		return nil, err
+	}
+
+	if options.FillInitialEmptyValues {
+		// Filling starts at the oldest row.
+		if query.Desc {
+			reverseRows(result)
+		}
+		result = fillInitialEmptyIntervals(result, query)
+		if !options.IncludeLastKnownPoint {
+			deleteFirstRowBefore(result, query.Start)
+		}
+		if query.Desc {
+			reverseRows(result)
+		}
+	}
+
+	return result, nil
+}
+
+// queryLastKnownPointSeparately finds the last known points with extra queries
+// that have no lower time bound.
+func (ds *HistorianDataSource) queryLastKnownPointSeparately(ctx context.Context, query schemas.Query, options schemas.MeasurementQueryOptions) (data.Frames, error) {
+	result, err := ds.API.MeasurementQuery(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+
+	lastPointQuery := query
+	start := query.Start
+	lastPointQuery.End = &start
+	lastPointQuery.Start = time.Time{}.Add(time.Millisecond)
+	lastPointQuery.Aggregation = &schemas.Aggregation{
+		Name: "last",
+	}
+
+	lastKnowPointResults := data.Frames{}
+
+	if len(lastPointQuery.Tags) == 0 {
+		lastPointQuery.Tags = make(map[string]string)
+		lastPointQuery.Tags["status"] = "Good"
+
+		// If unfiltered query last point for each resulting data frame
+		for _, frame := range result {
+			getLastQueryForFrame := getLastQueryForFrame(frame, query)
+			lastResult, err := ds.API.MeasurementQuery(ctx, getLastQueryForFrame)
+			if err != nil {
+				return nil, err
+			}
+
+			lastKnowPointResults = append(lastKnowPointResults, lastResult...)
+		}
+	}
+
+	// OtherFrames
+	lastResult, err := ds.API.MeasurementQuery(ctx, lastPointQuery)
+	if err != nil {
+		return nil, err
+	}
+	lastKnowPointResults = append(lastKnowPointResults, lastResult...)
+
+	if options.Aggregation != nil {
+		lastKnowPointResults = convertLastKnownFramesForAggregation(lastKnowPointResults, options.Aggregation.Name)
+	}
+
+	// mergeFrames reports which frames actually received a last-known row at
+	// row 0, so deleteFirstRow trims only those and never a frame's first
+	// real sample.
+	var framesWithLastKnownPoint map[string]struct{}
+	result, framesWithLastKnownPoint = mergeFrames(lastKnowPointResults, result)
+	if options.FillInitialEmptyValues {
+		result = fillInitialEmptyIntervals(result, query)
+	}
+
+	if !options.IncludeLastKnownPoint {
+		result = deleteFirstRow(result, framesWithLastKnownPoint)
+	}
+
+	return result, nil
 }
 
 func getLastQueryForFrame(frame *data.Frame, q schemas.Query) schemas.Query {

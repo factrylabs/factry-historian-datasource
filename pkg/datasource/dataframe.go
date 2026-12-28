@@ -591,6 +591,38 @@ func deleteFirstRow(frames data.Frames, lastKnownFrameIDs map[string]struct{}) d
 	return frames
 }
 
+// deleteFirstRowBefore removes the first row of every frame where that row is
+// older than start. The historian returns times in whole milliseconds, so start
+// is compared at that precision.
+func deleteFirstRowBefore(frames data.Frames, start time.Time) {
+	for _, frame := range frames {
+		timeField, _ := frame.FieldByName("time")
+		if timeField == nil || timeField.Len() == 0 {
+			continue
+		}
+		first, ok := timeField.ConcreteAt(0)
+		if !ok {
+			continue
+		}
+		if timestamp, ok := first.(time.Time); ok && timestamp.Before(start.Truncate(time.Millisecond)) {
+			frame.DeleteRow(0)
+		}
+	}
+}
+
+// reverseRows reverses the row order of every frame.
+func reverseRows(frames data.Frames) {
+	for _, frame := range frames {
+		for _, field := range frame.Fields {
+			for i, j := 0, field.Len()-1; i < j; i, j = i+1, j-1 {
+				first, last := field.At(i), field.At(j)
+				field.Set(i, last)
+				field.Set(j, first)
+			}
+		}
+	}
+}
+
 // addMetaData applies the per-frame field config derived from measurement metadata.
 // Frame-type assignment is done separately in applyFrameFormat so it can be driven by
 // the per-query FrameFormat option and the SSE-detection signal.
