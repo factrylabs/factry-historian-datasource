@@ -322,3 +322,28 @@ func TestSeparateLastKnownPointFollowsTheDescendingOrder(t *testing.T) {
 		})
 	}
 }
+
+// Without a last known point the value of the initial intervals is not known.
+func TestFillInitialEmptyValuesNeedsALastKnownPoint(t *testing.T) {
+	t.Parallel()
+
+	tests := map[string][]lastKnownRow{
+		"only one interval has data":  {{40 * time.Minute, new(5.0)}},
+		"empty interval between data": {{0, new(5.0)}, {20 * time.Minute, nil}, {40 * time.Minute, new(8.0)}},
+	}
+	for name, rows := range tests {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			ds, _ := lastKnownHistorian(t, "v8.4.0", answerRows(t, rows...))
+
+			frames, err := queryLastKnown(ds, schemas.MeasurementQueryOptions{
+				FillInitialEmptyValues: true,
+				Aggregation:            &schemas.Aggregation{Name: schemas.Mean, Period: "20m"},
+			})
+
+			require.NoError(t, err)
+			require.Len(t, frames, 1)
+			assert.Equal(t, rows, lastKnownRows(t, frames[0]))
+		})
+	}
+}
