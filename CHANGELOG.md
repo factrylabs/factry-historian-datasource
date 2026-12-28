@@ -3,6 +3,14 @@
 > ⚠️ **Minimum supported Factry Historian version: v7.3.0.**
 > Versions of this plugin from v4.0.0 onwards no longer ship compatibility code for Historian instances older than v7.3.0. Earlier Historian versions are not supported, so upgrade your Historian before updating this plugin.
 
+## v4.3.0
+
+### Changes
+
+- **"Include last known point" and "Fill empty initial intervals" are faster on Historian v8.4.0 and later.** Historian adds the last known point to the query result itself. The plugin no longer sends an extra query per series that searches the full history, which could overload InfluxDB on large databases. Older Historians, `count` aggregations and queries on datatypes that Historian cannot combine with a last known point keep the extra queries. Existing panels can change in these ways:
+  - A last known point more than 365 days before the time range is no longer found.
+  - The extra `{status: Good}` series no longer shows up next to the series of a query without a tag filter. A series without points in the time range loses that label too, so check panel overrides that match on it. Its last known point can now have any status.
+
 ## v4.2.0
 
 ### Features

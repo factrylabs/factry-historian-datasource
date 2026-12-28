@@ -44,6 +44,12 @@ const (
 	Zero     FillType = "0"
 )
 
+// BoundaryType selects which recorded points around the time range a query returns
+type BoundaryType string
+
+// BoundaryBefore adds the last point before the start of the time range to each series
+const BoundaryBefore BoundaryType = "before"
+
 // MeasurementByName is used to identify which measurement to query
 // @Description Identifier for a measurement
 type MeasurementByName struct {
@@ -95,4 +101,6 @@ type Query struct {
 	// Format
 	Format       Format `json:",omitempty"`
 	ValueFilters []ValueFilter
+	// Which recorded points around the time range to return, historian >= v8.4.0
+	BoundaryType BoundaryType `json:",omitempty"`
 }
