@@ -45,9 +45,13 @@ func lastKnownRows(t *testing.T, frame *data.Frame) []lastKnownRow {
 }
 
 // lastKnownHistorian answers a query with a boundary type through boundary. The
-// separate last queries get a point at -2h, and the main query one at +10m.
-func lastKnownHistorian(t *testing.T, version string, boundary func(w http.ResponseWriter)) (ds *HistorianDataSource, received func() []schemas.Query) {
+// separate last queries get a point at -2h, and the main query gets inRange, by
+// default a point at +10m.
+func lastKnownHistorian(t *testing.T, version string, boundary func(w http.ResponseWriter), inRange ...lastKnownRow) (ds *HistorianDataSource, received func() []schemas.Query) {
 	t.Helper()
+	if len(inRange) == 0 {
+		inRange = []lastKnownRow{{10 * time.Minute, new(2.0)}}
+	}
 	mu := sync.Mutex{}
 	queries := []schemas.Query{}
 
@@ -68,7 +72,7 @@ func lastKnownHistorian(t *testing.T, version string, boundary func(w http.Respo
 		case query.Start.Before(lastKnownStart):
 			writeArrowResponse(t, w, data.Frames{lastKnownFrame(lastKnownRow{-2 * time.Hour, new(7.0)})})
 		default:
-			writeArrowResponse(t, w, data.Frames{lastKnownFrame(lastKnownRow{10 * time.Minute, new(2.0)})})
+			writeArrowResponse(t, w, data.Frames{lastKnownFrame(inRange...)})
 		}
 	})
 
@@ -270,4 +274,51 @@ func TestFillInitialEmptyValuesKeepsTheFirstBucketOfASubMillisecondStart(t *test
 	require.NoError(t, err)
 	require.Len(t, frames, 1)
 	assert.Equal(t, []lastKnownRow{{0, new(2.0)}}, lastKnownRows(t, frames[0]))
+}
+
+// The separate queries must give a descending result the same shape as the
+// boundary type: the last known point comes last, and the oldest buckets are filled.
+func TestSeparateLastKnownPointFollowsTheDescendingOrder(t *testing.T) {
+	t.Parallel()
+
+	newest := lastKnownRow{40 * time.Minute, nil}
+	middle := lastKnownRow{20 * time.Minute, new(2.0)}
+	filledOldest := lastKnownRow{0, new(7.0)}
+
+	tests := []struct {
+		name    string
+		options schemas.MeasurementQueryOptions
+		want    []lastKnownRow
+	}{
+		{
+			name:    "last known point",
+			options: schemas.MeasurementQueryOptions{IncludeLastKnownPoint: true},
+			want:    []lastKnownRow{newest, middle, {0, nil}, {-2 * time.Hour, new(7.0)}},
+		},
+		{
+			name:    "fill",
+			options: schemas.MeasurementQueryOptions{FillInitialEmptyValues: true},
+			want:    []lastKnownRow{newest, middle, filledOldest},
+		},
+		{
+			name:    "fill and last known point",
+			options: schemas.MeasurementQueryOptions{FillInitialEmptyValues: true, IncludeLastKnownPoint: true},
+			want:    []lastKnownRow{newest, middle, filledOldest, {-2 * time.Hour, new(7.0)}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ds, _ := lastKnownHistorian(t, "v8.3.1", answerStatus(http.StatusInternalServerError), newest, middle, lastKnownRow{0, nil})
+			options := tt.options
+			options.Desc = true
+			options.Aggregation = &schemas.Aggregation{Name: schemas.Mean, Period: "20m", Fill: schemas.Null}
+
+			frames, err := queryLastKnown(ds, options)
+
+			require.NoError(t, err)
+			require.Len(t, frames, 1)
+			assert.Equal(t, tt.want, lastKnownRows(t, frames[0]))
+		})
+	}
 }
