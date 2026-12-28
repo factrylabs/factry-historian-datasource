@@ -486,6 +486,12 @@ func (ds *HistorianDataSource) queryLastKnownPointSeparately(ctx context.Context
 		lastKnowPointResults = convertLastKnownFramesForAggregation(lastKnowPointResults, options.Aggregation.Name)
 	}
 
+	// mergeFrames puts the last known point in row 0 and filling starts there,
+	// so both need the oldest row first.
+	if query.Desc {
+		reverseRows(result)
+	}
+
 	// mergeFrames reports which frames actually received a last-known row at
 	// row 0, so deleteFirstRow trims only those and never a frame's first
 	// real sample.
@@ -497,6 +503,10 @@ func (ds *HistorianDataSource) queryLastKnownPointSeparately(ctx context.Context
 
 	if !options.IncludeLastKnownPoint {
 		result = deleteFirstRow(result, framesWithLastKnownPoint)
+	}
+
+	if query.Desc {
+		reverseRows(result)
 	}
 
 	return result, nil
