@@ -11,6 +11,10 @@
   - A last known point more than 365 days before the time range is no longer found.
   - The extra `{status: Good}` series no longer shows up next to the series of a query without a tag filter. A series without points in the time range loses that label too, so check panel overrides that match on it. Its last known point can now have any status.
 
+### Bug fixes
+
+- Fixed "Include last known point" and "Fill empty initial intervals" in queries ordered by descending time. The last known point showed up before the newest point instead of after the oldest one, and the newest empty intervals were filled instead of the initial ones.
+
 ## v4.2.0
 
 ### Features
