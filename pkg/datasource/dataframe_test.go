@@ -400,7 +400,7 @@ func TestFillInitialEmptyIntervalsNilAggregationDoesNotPanic(t *testing.T) {
 	end := time.Unix(3600, 0).UTC()
 	assert.NotPanics(t, func() {
 		fillInitialEmptyIntervals(data.Frames{oneRow}, schemas.Query{
-			Start: time.Unix(0, 0).UTC(),
+			Start: time.Unix(60, 0).UTC(), // the row is a last known point
 			End:   &end,
 			// Aggregation deliberately nil
 		})

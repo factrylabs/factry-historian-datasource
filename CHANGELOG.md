@@ -14,6 +14,7 @@
 ### Bug fixes
 
 - Fixed "Include last known point" and "Fill empty initial intervals" in queries ordered by descending time. The last known point showed up before the newest point instead of after the oldest one, and the newest empty intervals were filled instead of the initial ones.
+- Fixed "Fill empty initial intervals" filling intervals of a series without a last known point. A series with data in one interval got that value in every interval of the time range, and an empty interval after the first value was filled too.
 
 ## v4.2.0
 
