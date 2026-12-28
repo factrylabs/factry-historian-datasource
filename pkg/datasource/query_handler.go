@@ -367,6 +367,10 @@ func (ds *HistorianDataSource) handleQuery(ctx context.Context, query schemas.Qu
 	}
 
 	if options.ChangesOnly {
+		// The point where a value changed is the oldest of its run.
+		if query.Desc {
+			reverseRows(result)
+		}
 		for _, frame := range result {
 			valueField, _ := frame.FieldByName(valueFieldName)
 			if valueField == nil {
@@ -391,6 +395,9 @@ func (ds *HistorianDataSource) handleQuery(ctx context.Context, query schemas.Qu
 			for i := len(rowsToDelete) - 1; i >= 0; i-- {
 				frame.DeleteRow(rowsToDelete[i])
 			}
+		}
+		if query.Desc {
+			reverseRows(result)
 		}
 	}
 
