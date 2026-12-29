@@ -228,6 +228,8 @@ func (ds *HistorianDataSource) handleEventAssetMeasurementQuery(ctx context.Cont
 		}
 		interval := stopTime.Sub(event.StartTime)
 		historianQuery.Aggregation.Period = interval.String()
+		// The event table shows the first row, whatever the order option is.
+		historianQuery.Desc = false
 	}
 
 	frames, err := ds.handleQuery(ctx, historianQuery, measurementQuery.Options)
