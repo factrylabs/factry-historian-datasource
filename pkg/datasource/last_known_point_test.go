@@ -386,6 +386,67 @@ func TestChangesOnlyKeepsTheSamePointsInBothOrders(t *testing.T) {
 	}
 }
 
+// A limit on a descending query keeps the newest rows, so the initial intervals
+// can be missing from the result.
+func TestFillInitialEmptyValuesSkipsADescendingResultCutOffByItsLimit(t *testing.T) {
+	t.Parallel()
+
+	newest := lastKnownRow{30 * time.Minute, new(9.0)}
+	empty := lastKnownRow{20 * time.Minute, nil}
+
+	tests := []struct {
+		name  string
+		limit int
+		want  func(lastKnown lastKnownRow) []lastKnownRow
+	}{
+		{
+			name:  "as many rows as the limit",
+			limit: 2,
+			want:  func(lastKnown lastKnownRow) []lastKnownRow { return []lastKnownRow{newest, empty, lastKnown} },
+		},
+		{
+			name:  "fewer rows than the limit",
+			limit: 3,
+			want: func(lastKnown lastKnownRow) []lastKnownRow {
+				return []lastKnownRow{newest, {20 * time.Minute, lastKnown.value}, lastKnown}
+			},
+		},
+	}
+	paths := []struct {
+		version   string
+		lastKnown lastKnownRow
+	}{
+		{version: "v8.4.0", lastKnown: lastKnownRow{-time.Hour, new(1.0)}},
+		{version: "v8.3.1", lastKnown: lastKnownRow{-2 * time.Hour, new(7.0)}},
+	}
+	for _, tt := range tests {
+		for _, path := range paths {
+			for _, includeLastKnownPoint := range []bool{true, false} {
+				t.Run(fmt.Sprintf("%s/%s/include=%t", tt.name, path.version, includeLastKnownPoint), func(t *testing.T) {
+					t.Parallel()
+					ds, _ := lastKnownHistorian(t, path.version, answerRows(t, newest, empty, path.lastKnown), newest, empty)
+					want := tt.want(path.lastKnown)
+					if !includeLastKnownPoint {
+						want = want[:len(want)-1]
+					}
+
+					frames, err := queryLastKnown(ds, schemas.MeasurementQueryOptions{
+						FillInitialEmptyValues: true,
+						IncludeLastKnownPoint:  includeLastKnownPoint,
+						Desc:                   true,
+						Limit:                  new(tt.limit),
+						Aggregation:            &schemas.Aggregation{Name: schemas.Mean, Period: "10m", Fill: schemas.Null},
+					})
+
+					require.NoError(t, err)
+					require.Len(t, frames, 1)
+					assert.Equal(t, want, lastKnownRows(t, frames[0]))
+				})
+			}
+		}
+	}
+}
+
 // A simple event table shows the first row of an asset property, so the order
 // option must not change which value that is.
 func TestSimpleEventAssetPropertyShowsTheSameValueInBothOrders(t *testing.T) {
