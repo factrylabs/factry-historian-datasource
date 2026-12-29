@@ -539,6 +539,12 @@ func fillInitialEmptyIntervals(frames data.Frames, query schemas.Query) data.Fra
 			continue
 		}
 
+		// The limit of a descending query cuts off the oldest intervals, so a frame
+		// with that many rows besides the last known point may lack the initial ones.
+		if query.Desc && query.Limit > 0 && frame.Rows() > query.Limit {
+			continue
+		}
+
 		valueField, _ := frame.FieldByName(valueFieldName)
 		if valueField == nil || valueField.Len() == 0 {
 			continue
