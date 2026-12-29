@@ -3,6 +3,7 @@ package datasource
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"sync"
 	"testing"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/factrylabs/factry-historian-datasource.git/pkg/api"
 	"github.com/factrylabs/factry-historian-datasource.git/pkg/schemas"
+	"github.com/google/uuid"
 	"github.com/grafana/grafana-plugin-sdk-go/backend"
 	"github.com/grafana/grafana-plugin-sdk-go/data"
 	"github.com/stretchr/testify/assert"
@@ -380,6 +382,54 @@ func TestChangesOnlyKeepsTheSamePointsInBothOrders(t *testing.T) {
 			require.NoError(t, err)
 			require.Len(t, frames, 1)
 			assert.Equal(t, tt.want, lastKnownRows(t, frames[0]))
+		})
+	}
+}
+
+// A simple event table shows the first row of an asset property, so the order
+// option must not change which value that is.
+func TestSimpleEventAssetPropertyShowsTheSameValueInBothOrders(t *testing.T) {
+	t.Parallel()
+
+	oldestFirst := []lastKnownRow{{-time.Hour, new(1.0)}, {0, new(2.0)}}
+	newestFirst := []lastKnownRow{oldestFirst[1], oldestFirst[0]}
+	assets, properties, _ := seriesLimitFixture(1)
+	assetsByUUID := map[uuid.UUID]schemas.Asset{}
+	for _, asset := range assets {
+		assetsByUUID[asset.UUID] = asset
+	}
+	stopTime := lastKnownStart.Add(time.Hour)
+
+	for _, desc := range []bool{false, true} {
+		t.Run(fmt.Sprintf("desc=%t", desc), func(t *testing.T) {
+			t.Parallel()
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, _ *http.Request) {
+				writeJSON(w, schemas.HistorianInfo{Version: "v8.4.0"})
+			})
+			mux.HandleFunc("POST /api/timeseries/query", func(w http.ResponseWriter, r *http.Request) {
+				query := schemas.Query{}
+				assert.NoError(t, json.NewDecoder(r.Body).Decode(&query))
+				rows := oldestFirst
+				if query.Desc {
+					rows = newestFirst
+				}
+				writeArrowResponse(t, w, data.Frames{lastKnownFrame(rows...)})
+			})
+			ds := newFakeHistorianDataSource(t, mux)
+
+			frames, err := ds.handleEventAssetMeasurementQuery(context.Background(), "simple", schemas.Event{
+				StartTime: lastKnownStart,
+				StopTime:  &stopTime,
+			}, schemas.AssetMeasurementQuery{Options: schemas.MeasurementQueryOptions{
+				Aggregation:           &schemas.Aggregation{Name: schemas.Mean},
+				IncludeLastKnownPoint: true,
+				Desc:                  desc,
+			}}, assetsByUUID, properties, backend.TimeRange{}, time.Minute, 0)
+
+			require.NoError(t, err)
+			require.Len(t, frames, 1)
+			assert.Equal(t, oldestFirst, lastKnownRows(t, frames[0]))
 		})
 	}
 }
