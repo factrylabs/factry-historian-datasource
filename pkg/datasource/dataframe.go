@@ -630,9 +630,54 @@ func deleteFirstRowBefore(frames data.Frames, start time.Time) {
 	}
 }
 
-// reverseRows reverses the row order of every frame.
+// rowsByTime sorts the rows of a frame by time.
+type rowsByTime struct {
+	times  []time.Time
+	fields []*data.Field
+}
+
+func (r rowsByTime) Len() int           { return len(r.times) }
+func (r rowsByTime) Less(i, j int) bool { return r.times[i].Before(r.times[j]) }
+func (r rowsByTime) Swap(i, j int) {
+	r.times[i], r.times[j] = r.times[j], r.times[i]
+	for _, field := range r.fields {
+		first, last := field.At(i), field.At(j)
+		field.Set(i, last)
+		field.Set(j, first)
+	}
+}
+
+// sortOldestFirst puts the oldest row of every frame of a descending query
+// first. Historian ignores the order for twa on some timeseries databases, so
+// the rows are not always descending.
+func sortOldestFirst(frames data.Frames) {
+	for _, frame := range frames {
+		timeField, _ := frame.FieldByName("time")
+		if timeField == nil {
+			continue
+		}
+
+		rows := rowsByTime{times: make([]time.Time, timeField.Len()), fields: frame.Fields}
+		for i := range rows.times {
+			if value, ok := timeField.ConcreteAt(i); ok {
+				rows.times[i], _ = value.(time.Time)
+			}
+		}
+
+		if sort.IsSorted(sort.Reverse(rows)) {
+			reverseRows(data.Frames{frame})
+		} else {
+			sort.Stable(rows)
+		}
+	}
+}
+
+// reverseRows reverses the row order of every frame that has a time field.
 func reverseRows(frames data.Frames) {
 	for _, frame := range frames {
+		if timeField, _ := frame.FieldByName("time"); timeField == nil {
+			continue
+		}
 		for _, field := range frame.Fields {
 			for i, j := 0, field.Len()-1; i < j; i, j = i+1, j-1 {
 				first, last := field.At(i), field.At(j)

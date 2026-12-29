@@ -447,6 +447,134 @@ func TestFillInitialEmptyValuesSkipsADescendingResultCutOffByItsLimit(t *testing
 	}
 }
 
+// Historian answers a descending twa query with ascending rows on some
+// timeseries databases, and puts the boundary point after them.
+func TestDescendingQueryAnsweredWithAscendingRows(t *testing.T) {
+	t.Parallel()
+
+	empty := lastKnownRow{0, nil}
+	first := lastKnownRow{20 * time.Minute, new(2.0)}
+	repeated := lastKnownRow{40 * time.Minute, new(2.0)}
+	boundary := lastKnownRow{-time.Hour, new(1.0)}
+	separate := lastKnownRow{-2 * time.Hour, new(7.0)}
+
+	tests := []struct {
+		name    string
+		version string
+		options schemas.MeasurementQueryOptions
+		want    []lastKnownRow
+	}{
+		{
+			name:    "changes only",
+			version: "v8.4.0",
+			options: schemas.MeasurementQueryOptions{ChangesOnly: true},
+			want:    []lastKnownRow{first, empty},
+		},
+		{
+			name:    "last known point with the boundary type",
+			version: "v8.4.0",
+			options: schemas.MeasurementQueryOptions{IncludeLastKnownPoint: true},
+			want:    []lastKnownRow{repeated, first, empty, boundary},
+		},
+		{
+			name:    "last known point with separate queries",
+			version: "v8.3.1",
+			options: schemas.MeasurementQueryOptions{IncludeLastKnownPoint: true},
+			want:    []lastKnownRow{repeated, first, empty, separate},
+		},
+		{
+			name:    "fill with the boundary type",
+			version: "v8.4.0",
+			options: schemas.MeasurementQueryOptions{FillInitialEmptyValues: true},
+			want:    []lastKnownRow{repeated, first, {0, new(1.0)}},
+		},
+		{
+			name:    "fill with separate queries",
+			version: "v8.3.1",
+			options: schemas.MeasurementQueryOptions{FillInitialEmptyValues: true},
+			want:    []lastKnownRow{repeated, first, {0, new(7.0)}},
+		},
+		{
+			name:    "changes only and last known point",
+			version: "v8.4.0",
+			options: schemas.MeasurementQueryOptions{ChangesOnly: true, IncludeLastKnownPoint: true},
+			want:    []lastKnownRow{first, empty, boundary},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ds, _ := lastKnownHistorian(t, tt.version, answerRows(t, empty, first, repeated, boundary), empty, first, repeated)
+			options := tt.options
+			options.Desc = true
+			options.Aggregation = &schemas.Aggregation{Name: schemas.TWA, Period: "20m", Fill: schemas.Null}
+
+			frames, err := queryLastKnown(ds, options)
+
+			require.NoError(t, err)
+			require.Len(t, frames, 1)
+			assert.Equal(t, tt.want, lastKnownRows(t, frames[0]))
+		})
+	}
+}
+
+func TestDescendingRowsStayTogetherAcrossFields(t *testing.T) {
+	t.Parallel()
+
+	at := func(minutes int) time.Time { return lastKnownStart.Add(time.Duration(minutes) * time.Minute) }
+	valuesOf := func(frame *data.Frame, name string) []interface{} {
+		field, _ := frame.FieldByName(name)
+		require.NotNil(t, field)
+		values := make([]interface{}, 0, field.Len())
+		for i := range field.Len() {
+			values = append(values, field.At(i))
+		}
+		return values
+	}
+
+	tests := []struct {
+		name   string
+		fields []*data.Field
+		want   []interface{}
+	}{
+		{
+			name: "ascending with equal timestamps and the boundary point last",
+			fields: []*data.Field{
+				data.NewField("time", nil, []time.Time{at(10), at(20), at(20), at(30), at(-60)}),
+				data.NewField("row", nil, []string{"10", "20a", "20b", "30", "boundary"}),
+			},
+			want: []interface{}{"30", "20b", "20a", "10", "boundary"},
+		},
+		{
+			name: "descending with equal timestamps",
+			fields: []*data.Field{
+				data.NewField("time", nil, []time.Time{at(30), at(20), at(20), at(-60)}),
+				data.NewField("row", nil, []string{"30", "20b", "20a", "boundary"}),
+			},
+			want: []interface{}{"30", "20b", "20a", "boundary"},
+		},
+		{
+			name:   "without a time field",
+			fields: []*data.Field{data.NewField("row", nil, []string{"b", "c", "a"})},
+			want:   []interface{}{"b", "c", "a"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ds, _ := lastKnownHistorian(t, "v8.4.0", func(w http.ResponseWriter) {
+				writeArrowResponse(t, w, data.Frames{data.NewFrame("", tt.fields...)})
+			})
+
+			frames, err := queryLastKnown(ds, schemas.MeasurementQueryOptions{IncludeLastKnownPoint: true, Desc: true})
+
+			require.NoError(t, err)
+			require.Len(t, frames, 1)
+			assert.Equal(t, tt.want, valuesOf(frames[0], "row"))
+		})
+	}
+}
+
 // A simple event table shows the first row of an asset property, so the order
 // option must not change which value that is.
 func TestSimpleEventAssetPropertyShowsTheSameValueInBothOrders(t *testing.T) {

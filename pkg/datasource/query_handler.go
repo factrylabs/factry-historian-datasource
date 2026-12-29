@@ -369,7 +369,7 @@ func (ds *HistorianDataSource) handleQuery(ctx context.Context, query schemas.Qu
 	if options.ChangesOnly {
 		// The point where a value changed is the oldest of its run.
 		if query.Desc {
-			reverseRows(result)
+			sortOldestFirst(result)
 		}
 		for _, frame := range result {
 			valueField, _ := frame.FieldByName(valueFieldName)
@@ -431,18 +431,19 @@ func (ds *HistorianDataSource) queryWithLastKnownPoint(ctx context.Context, quer
 		return nil, err
 	}
 
+	// Filling starts at the oldest row. Sorting also moves a last known point that
+	// follows ascending rows to its place.
+	if query.Desc {
+		sortOldestFirst(result)
+	}
 	if options.FillInitialEmptyValues {
-		// Filling starts at the oldest row.
-		if query.Desc {
-			reverseRows(result)
-		}
 		result = fillInitialEmptyIntervals(result, query)
 		if !options.IncludeLastKnownPoint {
 			deleteFirstRowBefore(result, query.Start)
 		}
-		if query.Desc {
-			reverseRows(result)
-		}
+	}
+	if query.Desc {
+		reverseRows(result)
 	}
 
 	return result, nil
@@ -496,7 +497,7 @@ func (ds *HistorianDataSource) queryLastKnownPointSeparately(ctx context.Context
 	// mergeFrames puts the last known point in row 0 and filling starts there,
 	// so both need the oldest row first.
 	if query.Desc {
-		reverseRows(result)
+		sortOldestFirst(result)
 	}
 
 	// mergeFrames reports which frames actually received a last-known row at
