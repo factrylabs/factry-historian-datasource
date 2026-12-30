@@ -578,9 +578,19 @@ func fillInitialEmptyIntervals(frames data.Frames, query schemas.Query) data.Fra
 			if err != nil {
 				continue
 			}
-			for time := query.Start; time.Before(*query.End); time = time.Add(duration) {
+			timestamps := []time.Time{}
+			for timestamp := query.Start; timestamp.Before(*query.End); timestamp = timestamp.Add(duration) {
+				timestamps = append(timestamps, timestamp)
+			}
+			if query.Limit > 0 && len(timestamps) > query.Limit {
+				if query.Desc {
+					timestamps = timestamps[len(timestamps)-query.Limit:]
+				} else {
+					timestamps = timestamps[:query.Limit]
+				}
+			}
+			for _, timestamp := range timestamps {
 				valueField.Append(initialValue)
-				timestamp := time
 				timeField.Append(timestamp)
 			}
 		}
