@@ -569,14 +569,14 @@ func fillInitialEmptyIntervals(frames data.Frames, query schemas.Query) data.Fra
 				continue
 			}
 			if query.End == nil {
-				return frames
+				continue
 			}
 			if query.Aggregation == nil {
 				continue
 			}
 			duration, err := time.ParseDuration(query.Aggregation.Period)
 			if err != nil {
-				return frames
+				continue
 			}
 			for time := query.Start; time.Before(*query.End); time = time.Add(duration) {
 				valueField.Append(initialValue)
