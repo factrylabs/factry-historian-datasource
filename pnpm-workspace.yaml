@@ -54,6 +54,10 @@ overrides:
   'yaml@1': 1.10.3
   'yaml@2': 2.9.0
   i18next: 26.3.4
+  papaparse: 5.7.1
+  # No 7.x release fixes CVE-2026-133245. Only jsdom, through
+  # jest-environment-jsdom, pulls parse5, so this only changes the tests.
+  'parse5@7': 8.1.1
   pbf: 5.1.2
   '@opentelemetry/resources': 2.12.1
   '@braintree/sanitize-url': 7.0.2
