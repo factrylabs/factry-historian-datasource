@@ -605,8 +605,6 @@ func deleteFirstRow(frames data.Frames, lastKnownFrameIDs map[string]struct{}) d
 }
 
 // startsBefore reports whether the first row of the frame is older than start.
-// The historian returns times in whole milliseconds, so start is compared at
-// that precision.
 func startsBefore(frame *data.Frame, start time.Time) bool {
 	timeField, _ := frame.FieldByName("time")
 	if timeField == nil || timeField.Len() == 0 {
@@ -617,7 +615,7 @@ func startsBefore(frame *data.Frame, start time.Time) bool {
 		return false
 	}
 	timestamp, ok := first.(time.Time)
-	return ok && timestamp.Before(start.Truncate(time.Millisecond))
+	return ok && timestamp.Before(start)
 }
 
 // deleteFirstRowBefore removes the first row of every frame where that row is

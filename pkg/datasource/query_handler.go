@@ -412,6 +412,10 @@ func (ds *HistorianDataSource) queryWithLastKnownPoint(ctx context.Context, quer
 		return nil, err
 	}
 
+	// Historian returns times in whole milliseconds. A point in the millisecond of
+	// a more precise start, such as that of an event, would not be older than it.
+	query.Start = query.Start.Truncate(time.Millisecond)
+
 	// A boundary point is a raw value, which does not fit in a series of counts.
 	isCount := query.Aggregation != nil && query.Aggregation.Name == schemas.Count
 	if isCount || !util.CheckMinimumVersion(&historianInfo, "8.4.0", true) {
