@@ -622,3 +622,141 @@ func TestSimpleEventAssetPropertyShowsTheSameValueInBothOrders(t *testing.T) {
 		})
 	}
 }
+
+// An event can start less than a millisecond after a point. Historian returns
+// that point with the timestamp of the first interval, so it cannot be told
+// apart from a row in the range.
+func TestFillInitialEmptyValuesWithAPointInTheMillisecondOfTheStart(t *testing.T) {
+	t.Parallel()
+
+	points := []lastKnownRow{{-time.Hour, new(3.0)}, {200 * time.Microsecond, new(1.0)}, {30 * time.Minute, new(2.0)}}
+	// newestBefore returns the newest point before end, in whole milliseconds.
+	newestBefore := func(end time.Time) lastKnownRow {
+		newest := lastKnownRow{}
+		for _, point := range points {
+			if lastKnownStart.Add(point.offset).Before(end) {
+				newest = lastKnownRow{point.offset.Truncate(time.Millisecond), point.value}
+			}
+		}
+		return newest
+	}
+
+	for _, version := range []string{"v8.4.0", "v8.3.1"} {
+		t.Run(version, func(t *testing.T) {
+			t.Parallel()
+			mux := http.NewServeMux()
+			mux.HandleFunc("GET /api/info", func(w http.ResponseWriter, _ *http.Request) {
+				writeJSON(w, schemas.HistorianInfo{Version: version})
+			})
+			mux.HandleFunc("POST /api/timeseries/query", func(w http.ResponseWriter, r *http.Request) {
+				query := schemas.Query{}
+				assert.NoError(t, json.NewDecoder(r.Body).Decode(&query))
+				if query.Start.Before(lastKnownStart) {
+					writeArrowResponse(t, w, data.Frames{lastKnownFrame(newestBefore(*query.End))})
+					return
+				}
+
+				first := lastKnownRow{0, nil}
+				if !lastKnownStart.Add(points[1].offset).Before(query.Start) {
+					first.value = points[1].value
+				}
+				rows := []lastKnownRow{first, points[2]}
+				// Historian leaves out a boundary point with the timestamp of another row.
+				if boundary := newestBefore(query.Start); query.BoundaryType != "" && boundary.offset != first.offset {
+					rows = append([]lastKnownRow{boundary}, rows...)
+				}
+				writeArrowResponse(t, w, data.Frames{lastKnownFrame(rows...)})
+			})
+			ds := newFakeHistorianDataSource(t, mux)
+			end := lastKnownStart.Add(time.Hour)
+
+			frames, err := ds.handleQuery(context.Background(), schemas.Query{
+				MeasurementUUIDs: []string{"m-a"},
+				Start:            lastKnownStart.Add(400 * time.Microsecond),
+				End:              &end,
+				Aggregation:      &schemas.Aggregation{Name: schemas.Mean, Period: "30m", Fill: schemas.Null},
+			}, schemas.MeasurementQueryOptions{FillInitialEmptyValues: true})
+
+			require.NoError(t, err)
+			require.Len(t, frames, 1)
+			assert.Equal(t, []lastKnownRow{{0, new(1.0)}, {30 * time.Minute, new(2.0)}}, lastKnownRows(t, frames[0]))
+		})
+	}
+}
+
+// The intervals of a series with only a last known point are not known without
+// an end or a valid period. Other series can still be filled.
+func TestFillInitialEmptyValuesContinuesAfterASeriesItCannotFill(t *testing.T) {
+	t.Parallel()
+
+	end := lastKnownStart.Add(time.Hour)
+	tests := []struct {
+		name   string
+		end    *time.Time
+		period string
+	}{
+		{name: "running event", period: "20m"},
+		{name: "invalid period", end: &end, period: "invalid"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			boundary := lastKnownRow{-time.Hour, new(1.0)}
+			value := lastKnownRow{20 * time.Minute, new(2.0)}
+			ds, _ := lastKnownHistorian(t, "v8.4.0", func(w http.ResponseWriter) {
+				writeArrowResponse(t, w, data.Frames{
+					lastKnownFrame(boundary),
+					lastKnownFrame(boundary, lastKnownRow{0, nil}, value),
+				})
+			})
+
+			frames, err := ds.handleQuery(context.Background(), schemas.Query{
+				MeasurementUUIDs: []string{"m-a"},
+				Start:            lastKnownStart,
+				End:              tt.end,
+				Aggregation:      &schemas.Aggregation{Name: schemas.Mean, Period: tt.period, Fill: schemas.Null},
+			}, schemas.MeasurementQueryOptions{FillInitialEmptyValues: true, IncludeLastKnownPoint: true})
+
+			require.NoError(t, err)
+			require.Len(t, frames, 2)
+			assert.Equal(t, []lastKnownRow{boundary}, lastKnownRows(t, frames[0]))
+			assert.Equal(t, []lastKnownRow{boundary, {0, new(1.0)}, value}, lastKnownRows(t, frames[1]))
+		})
+	}
+}
+
+func TestFillInitialEmptyValuesLimitsASeriesWithOnlyALastKnownPoint(t *testing.T) {
+	t.Parallel()
+
+	first := lastKnownRow{0, new(1.0)}
+	second := lastKnownRow{20 * time.Minute, new(1.0)}
+	third := lastKnownRow{40 * time.Minute, new(1.0)}
+
+	tests := []struct {
+		name  string
+		desc  bool
+		limit int
+		want  []lastKnownRow
+	}{
+		{name: "ascending keeps the oldest intervals", limit: 2, want: []lastKnownRow{first, second}},
+		{name: "descending keeps the newest intervals", desc: true, limit: 2, want: []lastKnownRow{third, second}},
+		{name: "limit above the number of intervals", limit: 5, want: []lastKnownRow{first, second, third}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			ds, _ := lastKnownHistorian(t, "v8.4.0", answerRows(t, lastKnownRow{-time.Hour, new(1.0)}))
+
+			frames, err := queryLastKnown(ds, schemas.MeasurementQueryOptions{
+				FillInitialEmptyValues: true,
+				Desc:                   tt.desc,
+				Limit:                  new(tt.limit),
+				Aggregation:            &schemas.Aggregation{Name: schemas.Mean, Period: "20m", Fill: schemas.Null},
+			})
+
+			require.NoError(t, err)
+			require.Len(t, frames, 1)
+			assert.Equal(t, tt.want, lastKnownRows(t, frames[0]))
+		})
+	}
+}
